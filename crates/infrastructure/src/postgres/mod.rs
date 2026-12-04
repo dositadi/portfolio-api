@@ -1,11 +1,14 @@
+mod error;
+mod system_repository;
+
 use std::time::Duration;
 
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
-use sqlx::{PgPool, postgres::PgPoolOptions};
-
-mod error;
-mod system_repository;
+use sqlx::postgres::PgPoolOptions;
+// Re-exported so `api` can name the pool type without depending on sqlx.
+pub use sqlx::PgPool;
+pub use system_repository::PgSystemRepository;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct DatabaseSettings {

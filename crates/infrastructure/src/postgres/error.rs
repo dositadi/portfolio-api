@@ -10,3 +10,5 @@ pub(crate) fn map_sqlx(err: sqlx::Error) -> RepositoryError {
         other => RepositoryError::Unexpected(Box::new(other)),
     }
 }
+
+
