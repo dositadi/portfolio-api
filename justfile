@@ -1,0 +1,6 @@
+build:
+    cargo build --workspace
+push m: 
+    git add . && git commit -m "{{m}}" && git push origin main
+git-clear dir:
+    rm -rf crates/{{dir}}/.git && git rm --cached crates/{{dir}} && git add crates/{{dir}}/

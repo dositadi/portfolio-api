@@ -1,0 +1,23 @@
+services:
+  db:
+    container_name: "portfolio_db"
+    image: postgres:18-alpine
+    environment:
+      - POSTGRES_USER=portfolio
+      - POSTGRES_DB=portfolio
+      - POSTGRES_PASSWORD=portfolio
+    expose:
+      - 5432
+    ports:
+      - 5433:5432
+    volumes:
+      - pgdata:/var/lib/postgresql/18/docker
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portfolio -d portfolio"]
+      interval: 3s
+      retries: 10
+      timeout: 5s
+
+volumes:
+  pgdata:
+    driver: local
