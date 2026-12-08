@@ -1,0 +1,85 @@
+# Runs on every push to main and every pull request: format, lint, tests, sqlx data, Docker build.
+
+name: CI
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+
+# A newer push to the same branch cancels the older, still-running run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings # any compiler or clippy warning fails CI
+
+jobs:
+  check:
+    name: fmt, clippy, tests, sqlx data
+    runs-on: ubuntu-latest
+
+    # Throwaway Postgres for `sqlx::test` (it creates a fresh database per test).
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: portfolio
+          POSTGRES_PASSWORD: portfolio
+          POSTGRES_DB: portfolio
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U portfolio -d portfolio"
+          --health-interval 3s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PG_DATABASE__URL: postgres://portfolio:portfolio@localhost:5432/portfolio
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2 # caches ~/.cargo and target/ between runs
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy (offline sqlx data)
+        run: cargo clippy --workspace --all-targets --locked
+        env:
+          SQLX_OFFLINE: "true"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: sqlx-cli
+
+      # With DATABASE_URL set, `query!` checks SQL against the live DB while compiling,
+      # so the tables must exist before the test build.
+      - name: Apply migrations
+        run: sqlx migrate run
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: sqlx offline datais up to date
+        run: cargo sqlx prepare --workspace --check
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v7
+        with:
+          context: .
+          push: false # build check only; deploys come later
+          tags: portfolio-api:ci
+          cache-from: type=gha # reuse layers (incl. the cargo-chef dependency layer) across runs
+          cache-to: type=gha, mode=max

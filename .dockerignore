@@ -1,0 +1,11 @@
+# Keep the build context small and free of secrets.
+target/
+.git/
+.github/
+.env
+.claude/
+.agents/
+*.md
+!README.md
+docker-compose.yml
+justfile

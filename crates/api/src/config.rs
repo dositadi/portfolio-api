@@ -60,11 +60,7 @@ impl Config {
         Figment::new()
             .merge(Serialized::default("server", ServerSettings::default()))
             .merge(Env::prefixed("APP_").split("__"))
-            .merge(
-                Env::raw()
-                    .only(&["DATABASE_URL"])
-                    .map(|_| "database_url".into()),
-            )
+            .merge(Env::prefixed("PG_").split("__"))
             .extract()
             .map_err(Box::new) // figment's error is large; box it to keep `Result` small
     }

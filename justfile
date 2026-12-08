@@ -13,3 +13,8 @@ migrate-info:
 
 exec-db: 
     docker exec --it portfolio_db psql -U portfolio -p portfolio
+
+# Start the local DB, then run the API and restart it on every save (needs bacon).
+dev: 
+    docker compose up -d --wait
+    bacon server
