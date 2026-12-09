@@ -34,11 +34,18 @@ pub struct HealthResponse {
     description = "Writes a heartbeat row and returns the database time. \
         A 200 proves the API and the database both work. Each call is a real \
         database write, which also keeps the free Supabase project from pausing. \
-        No authentication. Safe to call every few minutes from an uptime monitor.",
+        No authentication. Safe to call every few minutes from an uptime monitor. \
+        Rate limited per client IP like every endpoint (default: bursts of 10, \
+        then 1 request per second).",
     responses(
         (status = 200, description = "Service and database are healthy.", body = HealthResponse),
-        (status = 503, description = "The database can't be reached. Error code: `db_unavailable`.", body = ErrorBody),
+        (status = 413, description = "Request body over the size limit (default 1 MiB). Error code: `payload_too_large`.", body = ErrorBody),
+        (status = 429, description = "Too many requests from this client IP. Error code: `rate_limited`.", body = ErrorBody,
+            headers(("Retry-After" = u64, description = "Seconds to wait before retrying."))),
         (status = 500, description = "Unexpected failure. Error code: `internal`.", body = ErrorBody),
+        (status = 503, description = "The database can't be reached (error code `db_unavailable`), \
+            or the request took longer than the server's time limit, default 10 s (error code `timeout`). \
+            Safe to retry.", body = ErrorBody),
     ),
 )]
 pub async fn health(State(state): State<AppState>) -> ApiJsonResponse<HealthResponse> {

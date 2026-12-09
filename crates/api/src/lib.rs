@@ -9,6 +9,7 @@ use crate::{errors::ApiError, state::AppState};
 
 pub mod config;
 pub mod errors;
+pub mod middleware;
 pub mod openapi;
 pub mod routes;
 pub mod state;
