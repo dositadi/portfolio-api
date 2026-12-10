@@ -6,7 +6,7 @@
 
 use std::{
     net::{IpAddr, Ipv4Addr},
-    num::{NonZeroU32, NonZeroU64},
+    num::NonZeroU32,
     time::Duration,
 };
 
@@ -16,17 +16,6 @@ use figment::{
 };
 use infrastructure::postgres::DatabaseSettings;
 use serde::{Deserialize, Serialize};
-
-/// Top-level config. Each field is one section.
-#[derive(Debug, Deserialize)]
-pub struct Config {
-    #[serde(default)] // section missing -- use `ServerSettings::default()`
-    pub server: ServerSettings,
-    pub database: DatabaseSettings,
-    #[serde(default)]
-    pub log: LogSettings,
-}
-
 /// Where the HTTP server listens.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ServerSettings {
@@ -34,99 +23,110 @@ pub struct ServerSettings {
     pub port: u16,
 }
 
-impl Default for ServerSettings {
-    fn default() -> Self {
-        Self {
-            host: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-            port: 8080,
-        }
-    }
-}
-
 /// Log output format.
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum LogFormat {
     #[default]
     Text,
     Json,
 }
-
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct LogSettings {
-    #[serde(default)]
     pub format: LogFormat,
 }
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(default)] // any missing field gets its value from `HttpSettings::default()`
-pub struct HttpSettings {
-    /// A request still running after this many seconds gets 503 `timeout`.
-    pub request_timeout_secs: NonZeroU64,
-    /// Larger request bodies get 413 `payload_too_large`.
-    pub body_limits_bytes: usize,
-    pub rate_limiting: RateLimitSettings,
-}
 
-impl Default for HttpSettings {
-    fn default() -> Self {
-        Self {
-            request_timeout_secs: NonZeroU64::new(10).expect("value is not a zero"),
-            body_limits_bytes: 1024 * 1024,
-            rate_limiting: RateLimitSettings::default(),
-        }
-    }
-}
+/// Top-level config. Each field is one section.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct Config {
+    // Server settings
+    pub host: IpAddr,
+    pub port: u16,
 
-impl HttpSettings {
-    #[must_use]
-    pub fn request_timeout(&self) -> Duration {
-        Duration::from_secs(self.request_timeout_secs.get())
-    }
-}
+    // Log Setting
+    pub log_format: LogFormat,
 
-/// Token bucket per client IP: a client may send `burst` requests at once,
-/// then one more each `period_ms`. Over the limit → 429 `rate_limited`.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(default)]
-pub struct RateLimitSettings {
-    pub period_ms: NonZeroU64,
+    // rate limit setting
+    #[serde(with = "humantime_serde")]
+    pub period_ms: Duration,
     pub burst: NonZeroU32,
-    /// Where the client's IP comes from. Only use a header behind a proxy that sets it.
-    pub client_ip_source: ClientIpSource,
-}
 
-impl Default for RateLimitSettings {
-    fn default() -> Self {
-        Self {
-            period_ms: NonZeroU64::new(1000).expect("value is not zero"),
-            burst: NonZeroU32::new(10).expect("value is not zero"),
-            client_ip_source: ClientIpSource::default(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")] // `APP_HTTP__RATE_LIMIT__CLIENT_IP_SOURCE=x_forwarded_for`
-pub enum ClientIpSource {
-    /// The TCP peer address. Right when clients connect directly (local dev).
-    #[default]
-    Peer,
-    /// The **last** `X-Forwarded-For` entry: the address our own proxy (Render) saw.
-    /// Earlier entries are whatever the client sent, so they're ignored.
-    XForwardFor,
-    /// `CF-Connecting-IP`, set by Cloudflare. Only safe if the origin accepts
-    /// traffic from Cloudflare alone; otherwise anyone can fake it.
-    CfConnectingIp,
+    // Http settings
+    #[serde(with = "humantime_serde")]
+    pub request_timeout_secs: Duration,
+    pub body_limits_bytes: usize,
 }
 
 impl Config {
-    /// Merge providers in order; later ones override earlier ones.
-    pub fn load() -> Result<Self, Box<figment::Error>> {
+    fn default() -> Figment {
         Figment::new()
-            .merge(Serialized::default("server", ServerSettings::default()))
-            .merge(Env::prefixed("APP_").split("__"))
-            .merge(Env::prefixed("PG_").split("__"))
-            .extract()
-            .map_err(Box::new) // figment's error is large; box it to keep `Result` small
+            .merge(Serialized::default(
+                "HOST",
+                IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            ))
+            .merge(Serialized::default("PORT", 8081))
+            .merge(Serialized::default("LOG_FORMAT", LogFormat::default()))
+            .merge(Serialized::default(
+                "PERIOD_MS",
+                Duration::from_millis(1000),
+            ))
+            .merge(Serialized::default(
+                "BURST",
+                NonZeroU32::new(5).expect("burst is positive"),
+            ))
+            .merge(Serialized::default(
+                "REQUEST_TIMEOUT_SECS",
+                Duration::from_secs(3),
+            ))
+            .merge(Serialized::default(
+                "BODY_LIMITS_BYTES",
+                (1024 * 1024).into(),
+            ))
+    }
+
+    fn from_env(figment: &Figment) -> Result<Self, Box<figment::Error>> {
+        Figment::new().extract().map_err(Box::new)
+    }
+
+    pub fn load() -> Result<Self, Box<figment::Error>> {
+        Self::from_env(&Self::default().merge(Env::raw()))
+    }
+
+    #[must_use]
+    pub fn http(&self) -> HttpSettings {
+        HttpSettings {
+            request_timeout_secs: self.request_timeout_secs,
+            body_limits_bytes: self.body_limits_bytes,
+            rate_limiting: RateLimitSettings {
+                period_ms: self.period_ms,
+                burst: self.burst,
+                client_ip_source: ClientIpSource::default(),
+            },
+        }
+    }
+
+    #[must_use]
+    pub fn rate_limit(&self) -> RateLimitSettings {
+        RateLimitSettings {
+            period_ms: self.period_ms,
+            burst: self.burst,
+            client_ip_source: ClientIpSource::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn log(&self) -> LogSettings {
+        LogSettings {
+            format: self.log_format,
+        }
+    }
+
+    #[must_use]
+    pub fn server(&self) -> ServerSettings {
+        ServerSettings {
+            host: self.host,
+            port: self.port,
+        }
     }
 }

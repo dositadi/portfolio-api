@@ -30,6 +30,7 @@ utoipa = { workspace = true }
 utoipa-axum = { workspace = true }
 utoipa-scalar = { workspace = true }
 tower = { workspace = true }
+humantime_serde = {workspace =  true}
 
 [dev-dependencies]
 jsonschema = { workspace = true }

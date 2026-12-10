@@ -1,7 +1,11 @@
 //! Limits every request goes through: rate limit, body size, timeout.
 //! Each one answers with the shared JSON error body, like the handlers do.
 
-use std::{net::{IpAddr, SocketAddr}, sync::Arc, time::Duration};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::{
     BoxError, Router,
@@ -17,25 +21,54 @@ use tower_governor::{
 };
 use tower_http::limit::RequestBodyLimitLayer;
 
-use crate::{
-    config::{ClientIpSource, HttpSettings},
-    errors::ApiError,
-};
+use crate::{errors::ApiError, lib::HttpSettings};
+
+/// Token bucket per client IP: a client may send `burst` requests at once,
+/// then one more each `period_ms`. Over the limit → 429 `rate_limited`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RateLimitSettings {
+    pub period_ms: Duration,
+    pub burst: NonZeroU32,
+    /// Where the client's IP comes from. Only use a header behind a proxy that sets it.
+    pub client_ip_source: ClientIpSource,
+}
+
+impl Default for RateLimitSettings {
+    fn default() -> Self {
+        Self {
+            burst: NonZeroU32::new(5).expect("burst is positive"),
+            period_ms: Duration::from_millis(1000),
+            client_ip_source: ClientIpSource::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")] // `APP_HTTP__RATE_LIMIT__CLIENT_IP_SOURCE=x_forwarded_for`
+pub enum ClientIpSource {
+    /// The TCP peer address. Right when clients connect directly (local dev).
+    #[default]
+    Peer,
+    /// The **last** `X-Forwarded-For` entry: the address our own proxy (Render) saw.
+    /// Earlier entries are whatever the client sent, so they're ignored.
+    XForwardFor,
+    /// `CF-Connecting-IP`, set by Cloudflare. Only safe if the origin accepts
+    /// traffic from Cloudflare alone; otherwise anyone can fake it.
+    CfConnectingIp,
+}
 
 /// Wrap `router` in the request limits. In Axum the layer added last runs first,
 /// so a request meets them in this order: rate limit → body limit → timeout → handler.
-pub fn apply<S>(router: Router<S>, settings: &HttpSettings) -> Router<S>
+pub fn apply<S>(router: Router<S>, settings: &RateLimitSettings) -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
 {
     // Per-IP token bucket: `burst` requests at once, then one more every `period_ms`.
     let rate_limit = Arc::new(
         GovernorConfigBuilder::default()
-            .key_extractor(ClientIp(settings.rate_limiting.client_ip_source))
-            .period(Duration::from_millis(
-                settings.rate_limiting.period_ms.get(),
-            ))
-            .burst_size(settings.rate_limiting.burst.get())
+            .key_extractor(ClientIp(settings.client_ip_source))
+            .period(settings.period_ms)
+            .burst_size(settings.burst.get())
             .finish()
             .expect("period and burst are non zero, so the config is valid"),
     );

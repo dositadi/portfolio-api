@@ -26,6 +26,7 @@ time = { version = "0.3", features = [
     "parsing",
     "macros",
 ] }
+humantime-serde = "1.1" # durations like "15m" in settings
 
 # infrastructure
 sqlx = { version = "0.9", default-features = false, features = [

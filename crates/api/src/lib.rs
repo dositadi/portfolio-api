@@ -5,7 +5,7 @@ use axum::{Json, Router};
 use tower_http::trace::TraceLayer;
 use utoipa_scalar::{Scalar, Servable};
 
-use crate::{config::HttpSettings, errors::ApiError, state::AppState};
+use crate::{errors::ApiError, middleware::RateLimitSettings, state::AppState};
 
 pub mod config;
 pub mod errors;
@@ -14,6 +14,22 @@ pub mod openapi;
 pub mod routes;
 pub mod state;
 pub mod telementry;
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct HttpSettings {
+    /// A request still running after this many seconds gets 503 `timeout`.
+    pub request_timeout_secs: Duration,
+    /// Larger request bodies get 413 `payload_too_large`.
+    pub body_limits_bytes: usize,
+    pub rate_limiting: RateLimitSettings,
+}
+
+impl HttpSettings {
+    #[must_use]
+    pub fn request_timeout(&self) -> Duration {
+        self.request_timeout_secs
+    }
+}
 
 // Api json response
 pub type ApiJsonResponse<T> = Result<Json<T>, ApiError>;
@@ -32,7 +48,7 @@ pub fn app(state: AppState, http: &HttpSettings) -> Router {
         .method_not_allowed_fallback(|| async { ApiError::MethodNotAllowed })
         .layer(TraceLayer::new_for_http());
 
-    middleware::apply(router, http)
+    let router = middleware::apply(router, &http.rate_limiting);
 
     router.with_state(state)
 }
