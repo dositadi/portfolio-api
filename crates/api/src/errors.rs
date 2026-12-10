@@ -3,7 +3,11 @@
 //! Every error response has the same shape:
 //! `{"error": {"code": "db_unavailable", "message": "..."}}`
 
-use axum::{Json, http::StatusCode, response::IntoResponse};
+use axum::{
+    BoxError, Json,
+    http::{StatusCode, header},
+    response::IntoResponse,
+};
 use domain::error::RepositoryError;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -14,7 +18,10 @@ use utoipa::ToSchema;
 pub enum ErrorCode {
     NotFound,
     MethodNotAllowed,
+    PayloadTooLarge,
+    RateLimited,
     DbUnavailable,
+    Timeout,
     Internal,
 }
 
@@ -37,10 +44,17 @@ pub enum ApiError {
     NotFound,
     #[error("method not allowed")]
     MethodNotAllowed,
+    #[error("request body too large")]
+    PayloadTooLarge,
+    #[error("rate limited; retry after {retry_after_secs}s")]
+    RateLimited { retry_after_secs: u64 },
     #[error("database unavailable")]
     DbUnavailable(#[source] RepositoryError),
+    #[error("request timed out")]
+    Timeout,
     #[error("internal error")]
-    Internal(#[source] RepositoryError),
+    /// Boxed so any unexpected error fits; only logged, never shown to the client.
+    Internal(#[source] BoxError),
 }
 
 /// `?` on a `RepositoryError` inside a handler converts it with this.
@@ -48,7 +62,7 @@ impl From<RepositoryError> for ApiError {
     fn from(err: RepositoryError) -> Self {
         match err {
             RepositoryError::Unavailable(_) => Self::DbUnavailable(err),
-            RepositoryError::Unexpected(_) => Self::Internal(err),
+            RepositoryError::Unexpected(_) => Self::Internal(Box::new(err)),
         }
     }
 }
@@ -72,10 +86,25 @@ impl ApiError {
                 ErrorCode::MethodNotAllowed,
                 "method not allowed on this part",
             ),
+            ApiError::PayloadTooLarge => (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                ErrorCode::PayloadTooLarge,
+                "The request body is too large",
+            ),
+            ApiError::RateLimited { .. } => (
+                StatusCode::TOO_MANY_REQUESTS,
+                ErrorCode::RateLimited,
+                "Too many requests. Wait for the time in the Retry-After header.",
+            ),
             ApiError::NotFound => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::NotFound,
                 "Resource not found",
+            ),
+            Self::Timeout => (
+                StatusCode::REQUEST_TIMEOUT,
+                ErrorCode::NotFound,
+                "The request took too long. Try again shortly",
             ),
         }
     }
@@ -92,6 +121,13 @@ impl IntoResponse for ApiError {
             },
         };
 
-        (status_code, Json(body)).into_response()
+        let mut response = (status_code, Json(body)).into_response();
+
+        if let Self::RateLimited { retry_after_secs } = self {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, retry_after_secs.into());
+        }
+        response
     }
 }

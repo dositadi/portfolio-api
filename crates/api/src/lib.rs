@@ -5,7 +5,7 @@ use axum::{Json, Router};
 use tower_http::trace::TraceLayer;
 use utoipa_scalar::{Scalar, Servable};
 
-use crate::{errors::ApiError, state::AppState};
+use crate::{config::HttpSettings, errors::ApiError, state::AppState};
 
 pub mod config;
 pub mod errors;
@@ -19,10 +19,10 @@ pub mod telementry;
 pub type ApiJsonResponse<T> = Result<Json<T>, ApiError>;
 
 /// Build the whole HTTP app: API routes, docs, fallbacks and middleware.
-pub fn app(state: AppState) -> Router {
+pub fn app(state: AppState, http: &HttpSettings) -> Router {
     let (router, spec) = openapi::api_router().split_for_parts();
 
-    router
+    let router = router
         .merge(Scalar::with_url("/doc", spec.clone()))
         .route(
             "/openapi.json",
@@ -30,6 +30,9 @@ pub fn app(state: AppState) -> Router {
         )
         .fallback(|| async { ApiError::NotFound })
         .method_not_allowed_fallback(|| async { ApiError::MethodNotAllowed })
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
+        .layer(TraceLayer::new_for_http());
+
+    middleware::apply(router, http)
+
+    router.with_state(state)
 }

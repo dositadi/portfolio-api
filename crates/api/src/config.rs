@@ -105,7 +105,7 @@ impl Default for RateLimitSettings {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")] // `APP_HTTP__RATE_LIMIT__CLIENT_IP_SOURCE=x_forwarded_for`
 pub enum ClientIpSource {
     /// The TCP peer address. Right when clients connect directly (local dev).
