@@ -62,6 +62,9 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 tower-http = {version="0.7.1",features=["set-header", "timeout"]}
 tower = "0.5.3"
+secrecy = "0.10.3"
+url = "2.5.9"
+riverqueue = "0.6.0"
 
 [profile.dev]
 debug = "line-tables-only" # Cuts debug symbol size by ~50-70% while keeping stack traces

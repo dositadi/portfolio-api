@@ -1,4 +1,16 @@
-use serde::{Deserialize, Serialize};
+use infrastructure::postgres::postgres::PostgresSettings;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct AppState {}
+use crate::config::AppSettings;
+
+#[derive(Debug, Clone)]
+pub struct AppState {
+    pub postgres: PostgresSettings,
+}
+
+impl AppState {
+    pub fn init(settings: AppSettings) -> Self {
+        Self {
+            postgres: settings.postgres(),
+        }
+    }
+}
