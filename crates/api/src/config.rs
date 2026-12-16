@@ -1,26 +1,40 @@
-use std::num::NonZeroU32;
+use std::{num::NonZeroU32, time::Duration};
 
 use figment::{
     Figment,
     providers::{Env, Serialized},
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-use crate::{HttpSettings, LogFormat};
+use crate::{
+    HttpSettings,
+    telementry::{LogFormat, TelementrySettings},
+};
 
 type FigmentError = Box<figment::Error>;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Deserialize)]
+struct HumanDuration(#[serde(with = "humantime_serde")] Duration);
+
+#[derive(Debug, Deserialize)]
 pub struct AppSettings {
     port: NonZeroU32,
-    log_format: LogFormat,
+    request_timeout: HumanDuration,
+    log_format: String,
 }
 
 impl AppSettings {
     pub fn defaults() -> Figment {
         Figment::new()
-            .merge(Serialized::default("port", 8080))
+            .merge(Serialized::default(
+                "port",
+                NonZeroU32::new(8080).expect("port is positive"),
+            ))
             .merge(Serialized::default("log_format", 8081))
+            .merge(Serialized::default(
+                "request_timeout",
+                Duration::from_secs(2),
+            ))
     }
 
     pub fn from_env(figment: Figment) -> Figment {
@@ -32,9 +46,12 @@ impl AppSettings {
     }
 
     pub fn http(&self) -> HttpSettings {
-        HttpSettings {
-            log_format: self.log_format,
-            port: self.port,
-        }
+        HttpSettings { port: self.port, request_timeout: self.request_timeout.0 }
+    }
+
+    pub fn telementry(&self) -> Result<TelementrySettings, ()> {
+        Ok(TelementrySettings {
+            log_format: LogFormat::parse(self.log_format.as_str())?,
+        })
     }
 }

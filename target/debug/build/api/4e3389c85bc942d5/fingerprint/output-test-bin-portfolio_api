@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["api","application","axum","domain","figment","humantime_serde","infrastructure","rustls","serde","serde_json","thiserror","time","tower","tower_http","tracing","tracing_subscriber"]}

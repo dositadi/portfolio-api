@@ -1,18 +1,14 @@
-use std::num::NonZeroU32;
-
-use serde::{Deserialize, Serialize};
+use std::{num::NonZeroU32, time::Duration};
 
 pub mod config;
+pub mod errors;
 pub mod routes;
+pub mod state;
+pub mod telementry;
+pub mod middleware;
 
-#[derive(Debug, Clone, Default, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum LogFormat {
-    #[default]
-    Text,
-    Json,
-}
-
+#[derive(Debug)]
 pub struct HttpSettings {
-    pub log_format: LogFormat,
     pub port: NonZeroU32,
+    pub request_timeout: Duration,
 }

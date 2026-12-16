@@ -1,0 +1,1 @@
+std::iter::Map<std::slice::Iter<'_, routes::routes::Route>, {closure@crates/api/src/routes/mod.rs:11:35: 11:42}>
