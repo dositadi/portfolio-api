@@ -25,4 +25,4 @@ warning: unused dependency `domain`
    |
 help: consider removing the dependency on `domain`
 warning: `infrastructure` (manifest) generated 3 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.44s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.54s
