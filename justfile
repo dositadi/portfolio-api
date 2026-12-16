@@ -1,5 +1,5 @@
 push m:
-    git add . && git commit -m "{{m}}" && git push origin main
+    git add . && git commit -m "{{m}}" && git push
 
 # Start the local DB, then run the API and restart it on every save (needs bacon).
 dev:
