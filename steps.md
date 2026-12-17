@@ -155,12 +155,9 @@ In `crates/api/src/config.rs`:
 - [ ] `telementry()` and `LogFormat::parse` return `Err(())`, which tells you nothing when startup fails. Return a small `thiserror` error that includes the bad value.
 - [ ] Optional: rename `telementry` to `telemetry` everywhere.
 
-**You write the tests:** add a `#[cfg(test)] mod tests` at the bottom of the file that holds `LogFormat`, covering:
-- `"text"` and `"json"` are accepted
-- an unknown value is rejected
-- `"JSON"` in capitals: decide what should happen, then test that
+- [ ] Decide whether `LogFormat::parse` should accept `"JSON"` in capitals, and make it do that. I'll test whatever you choose.
 
-**Check:** `cargo test -p api` passes.
+**Check:** `cargo check -p api` passes.
 
 ## Step 8: Errors and middleware
 
@@ -272,7 +269,7 @@ Ctrl+C should stop the server cleanly.
 
 Then tell me **"slice 1 done"**. I'll:
 1. Review your code and list what I found, marking what's worth fixing yourself.
-2. Write the integration tests: healthy, database down, timeout, 404, 405, and responses matching the OpenAPI document.
+2. Write all the tests. Unit tests: log format, config defaults, error mapping and the health service with a fake repository. Integration tests: healthy, database down, timeout, 404, 405, and responses matching the OpenAPI document.
 3. Make the remaining optimizations, with what changed and why.
 
 **Next slice:** admin login.

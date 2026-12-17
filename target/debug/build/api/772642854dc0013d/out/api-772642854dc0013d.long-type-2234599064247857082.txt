@@ -1,1 +1,0 @@
-tracing_subscriber::layer::Layered<fn() -> SubscriberBuilder {tracing_subscriber::fmt}, tracing_subscriber::layer::Layered<EnvFilter, Registry>>

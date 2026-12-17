@@ -11,3 +11,7 @@ domain = { workspace = true }
 thiserror = { workspace = true }
 uuid = {workspace = true}
 time = {workspace = true}
+
+
+[lint]
+workspace = true

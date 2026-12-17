@@ -1,1 +1,0 @@
-Serialized<for<'a, 'b> fn(&'a NonZero<u32>, &'b NonZero<u32>) -> bool {<NonZero<u32> as PartialEq>::ne}>
