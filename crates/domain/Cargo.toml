@@ -7,3 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+thiserror = { workspace = true }
+secrecy = { workspace = true }
+validator = { workspace = true }
+regex = { workspace = true }
