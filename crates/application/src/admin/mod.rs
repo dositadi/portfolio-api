@@ -45,6 +45,7 @@ impl NewAdmin {
     }
 }
 
+#[derive(Debug, Clone)]
 pub struct Admin {
     pub id: uuid::Uuid,
     pub first_name: String,

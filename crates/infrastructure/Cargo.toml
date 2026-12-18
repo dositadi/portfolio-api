@@ -16,5 +16,5 @@ anyhow = { workspace = true }
 url = { workspace = true }
 riverqueue = { workspace = true }
 
-[lint]
+[lints]
 workspace = true

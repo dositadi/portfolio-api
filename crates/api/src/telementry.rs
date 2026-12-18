@@ -24,6 +24,7 @@ impl LogFormat {
     }
 }
 
+#[derive(Debug, Clone)]
 pub struct TelementrySettings {
     pub log_format: LogFormat,
 }

@@ -31,5 +31,5 @@ tower-http = { workspace = true }
 tower = { workspace = true }
 secrecy = { workspace = true }
 
-[lint]
+[lints]
 workspace = true

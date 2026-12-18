@@ -14,11 +14,11 @@ license = "MIT"
 rust-version = "1.100"
 publish = false
 
-[workspace.lint.rust]
+[workspace.lints.rust]
 unsafe_code = "forbid"                 # this project never needs unsafe
 missing_debug_implementations = "warn"
 
-[workspace.lint.clippy]
+[workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 } # stricter idiom checks
 unwrap_used = "warn"                         # handle errors instead of panicking
 module_name_repetitions = "allow"            # e.g. `health::HealthService` is fine

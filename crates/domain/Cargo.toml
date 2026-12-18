@@ -12,5 +12,5 @@ secrecy = { workspace = true }
 validator = { workspace = true }
 regex = { workspace = true }
 
-[lint]
+[lints]
 workspace = true
