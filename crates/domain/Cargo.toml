@@ -11,6 +11,7 @@ thiserror = { workspace = true }
 secrecy = { workspace = true }
 validator = { workspace = true }
 regex = { workspace = true }
+time = {workspace = true}
 
 [lints]
 workspace = true
