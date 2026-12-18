@@ -1,7 +1,7 @@
 # Local development database. Production uses Supabase (also Postgres 17).
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:17-alpine
     container_name: portfolio_db
     environment:
       POSTGRES_USER: portfolio
@@ -10,7 +10,7 @@ services:
     ports:
       - "5433:5432"                     # host 5433, so it doesn't clash with HashRoute's 5432
     volumes:
-      - pgdata:/var/lib/postgresql/18/docker
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U portfolio -d portfolio"]
       interval: 3s
