@@ -8,6 +8,7 @@ pub struct AppState {
 }
 
 impl AppState {
+    #[must_use]
     pub fn init(pool: PgPool) -> Self {
         Self {
             postgres: HealthService::new(PgSytemRepository::new(pool)),

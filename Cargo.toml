@@ -68,6 +68,8 @@ riverqueue = "0.6.0"
 validator = { version = "0.20", features = ["derive"] }
 regex = "1.13.2"
 uuid = "1.29.3"
+utoipa = { version = "6.0", features = ["axum_extras", "time"] }
+
 
 [profile.dev]
 debug = "line-tables-only" # Cuts debug symbol size by ~50-70% while keeping stack traces

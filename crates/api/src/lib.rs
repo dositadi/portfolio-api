@@ -6,7 +6,7 @@ pub mod middleware;
 pub mod routes;
 pub mod state;
 pub mod telementry;
-
+pub mod openapi;
 #[derive(Debug)]
 pub struct HttpSettings {
     pub port: u16,
