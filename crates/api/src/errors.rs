@@ -1,9 +1,11 @@
 use axum::{
     Json,
-    http::{self, StatusCode},
+    http::{StatusCode},
     response::IntoResponse,
 };
+use domain::error::RepositoryError;
 use serde::{Deserialize, Serialize};
+use tracing::info;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -49,8 +51,6 @@ pub enum ApiError {
     Internal(#[from] BoxError),
     #[error("malformed fields")]
     Field(Option<Vec<FieldError>>),
-    #[error("something wrong happened")]
-    HttpError(#[from] http::Error),
 }
 
 type ErrorParts = (StatusCode, ErrorCode, String, Option<Vec<FieldError>>);
@@ -70,12 +70,15 @@ impl ApiError {
                 self.to_string(),
                 fields.clone(),
             ),
-            ApiError::Internal(..) | ApiError::HttpError(..) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorCode::Internal,
-                self.to_string(),
-                None,
-            ),
+            ApiError::Internal(why) => {
+                info!(err=?why);
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    ErrorCode::Internal,
+                    self.to_string(),
+                    None,
+                )
+            }
             ApiError::MethodNotAllowed => (
                 StatusCode::METHOD_NOT_ALLOWED,
                 ErrorCode::MethodNotAllowed,
@@ -115,5 +118,14 @@ impl IntoResponse for ApiError {
         };
 
         (parts.0, Json(body)).into_response()
+    }
+}
+
+impl From<RepositoryError> for ApiError {
+    fn from(err: RepositoryError) -> Self {
+        match err {
+            RepositoryError::Unavailable(..) => Self::Internal(err.into()),
+            RepositoryError::Unexpected(..) => Self::Internal(err.into()),
+        }
     }
 }

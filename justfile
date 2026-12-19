@@ -25,3 +25,6 @@ dev:
 
 heartbeat: 
     docker exec portfolio_db psql -U portfolio -c '\d heartbeat'
+
+check:
+    cargo check -p api

@@ -1,16 +1,16 @@
-use infrastructure::postgres::postgres::PostgresSettings;
-
-use crate::config::AppSettings;
+use application::beatrate::HealthService;
+use infrastructure::postgres::system_repository::PgSytemRepository;
+use sqlx::PgPool;
 
 #[derive(Debug, Clone)]
 pub struct AppState {
-    pub postgres: PostgresSettings,
+    pub postgres: HealthService<PgSytemRepository>,
 }
 
 impl AppState {
-    pub fn init(settings: AppSettings) -> Self {
+    pub fn init(pool: PgPool) -> Self {
         Self {
-            postgres: settings.postgres(),
+            postgres: HealthService::new(PgSytemRepository::new(pool)),
         }
     }
 }

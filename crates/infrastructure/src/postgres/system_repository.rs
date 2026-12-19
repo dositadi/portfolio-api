@@ -1,4 +1,7 @@
-use domain::{beatrate::HeartBeat, error::RepositoryError};
+use domain::{
+    beatrate::{HeartBeat, SystemRepository},
+    error::RepositoryError,
+};
 use sqlx::{PgPool, query_scalar};
 
 use crate::postgres::error::map_sqlx;
@@ -28,5 +31,11 @@ impl PgSytemRepository {
         .map_err(map_sqlx)?;
 
         Ok(HeartBeat { beat_at })
+    }
+}
+
+impl SystemRepository for PgSytemRepository {
+    async fn beat(&self) -> Result<HeartBeat, RepositoryError> {
+        self.heart_beat().await
     }
 }
