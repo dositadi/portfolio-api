@@ -3,6 +3,8 @@ use sqlx::PgPool;
 use crate::postgres::postgres::{PostgresSettings, connect};
 
 pub mod postgres;
+pub mod error;
+pub mod system_repository;
 
 type PostgresError = Box<dyn std::error::Error + Send + Sync + 'static>;
 

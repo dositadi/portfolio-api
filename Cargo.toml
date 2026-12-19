@@ -44,7 +44,7 @@ tokio = { version = "1.54.2", features = [
 time = { version = "0.3.55", features = ["serde-human-readable", "serde"] }
 figment = { version = "0.10.19", features = ["env"] }
 axum = { version = "0.8.9", features = ["macros", "multipart"] }
-serde_json = "1.0.157"
+serde_json = "1.0.157" 
 serde = "1.0.230"
 rustls = "0.23.49"
 sqlx = { version = "0.9.1", features = [
@@ -62,7 +62,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 tower-http = {version="0.7.1",features=["set-header", "timeout"]}
 tower = "0.5.3"
-secrecy = "0.10.3"
+secrecy = {version = "0.10.3", features = ["serde"]}
 url = "2.5.9"
 riverqueue = "0.6.0"
 validator = { version = "0.20", features = ["derive"] }

@@ -265,6 +265,7 @@ Ctrl+C should stop the server cleanly.
 - [ ] `cargo fmt --all`
 - [ ] `cargo clippy --workspace --all-targets`. Fix what you understand and leave the rest for the review.
 - [ ] `cargo sqlx prepare --workspace`. This saves the query checks in `.sqlx/`, so CI and Docker can build without a database. Commit that folder.
+  - **Run it with sccache turned off:** `RUSTC_WRAPPER= cargo sqlx prepare --workspace`. Your global cargo config uses sccache, which reuses cached builds, so the query macros don't run and `.sqlx/` comes out empty.
 - [ ] `git status` shows no `.env` and no `target/`. Commit **everything**, so that my changes show up separately from yours.
 
 Then tell me **"slice 1 done"**. I'll:

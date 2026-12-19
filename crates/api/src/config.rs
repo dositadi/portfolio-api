@@ -1,12 +1,15 @@
-use std::{num::NonZeroU32, time::Duration};
+use std::{
+    num::{NonZeroU16, NonZeroU32},
+    time::Duration,
+};
 
 use figment::{
     Figment,
     providers::{Env, Serialized},
 };
 use infrastructure::postgres::postgres::PostgresSettings;
-use secrecy::SecretString;
-use serde::Deserialize;
+use secrecy::{ExposeSecret, SecretString};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     HttpSettings,
@@ -18,17 +21,30 @@ type FigmentError = Box<figment::Error>;
 #[derive(Debug, Deserialize)]
 struct HumanDuration(#[serde(with = "humantime_serde")] Duration);
 
+#[derive(Debug)]
+struct SerializableSecretString(SecretString);
+
+impl Serialize for SerializableSecretString {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_str(self.0.expose_secret())
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct AppSettings {
-    port: NonZeroU32,
+    port: NonZeroU16,
     request_timeout: HumanDuration,
     log_format: String,
 
-    postgres_max_conn: NonZeroU32,
-    postgres_url: String,
-    postgres_acquire_timeout: HumanDuration,
-    postgres_idle_timeout: HumanDuration,
-    postgres_max_lifetime: HumanDuration,
+    database_max_conn: NonZeroU32,
+    #[serde(serialize_with = "serialize_secret_string")]
+    database_url: SecretString,
+    database_acquire_timeout: HumanDuration,
+    database_idle_timeout: HumanDuration,
+    database_max_lifetime: HumanDuration,
 }
 
 impl AppSettings {
@@ -36,24 +52,23 @@ impl AppSettings {
         Figment::new()
             .merge(Serialized::default(
                 "port",
-                NonZeroU32::new(8080).expect("port is positive"),
+                NonZeroU16::new(8081).expect("port is positive"),
             ))
-            .merge(Serialized::default("log_format", 8081))
+            .merge(Serialized::default("log_format", "text"))
+            .merge(Serialized::default("request_timeout", "10s"))
             .merge(Serialized::default(
-                "request_timeout",
-                Duration::from_secs(2),
+                "database_url",
+                SerializableSecretString(SecretString::new(
+                    "postgres://portfolio:portfolio@db:5433/portfolio".into(),
+                )),
             ))
             .merge(Serialized::default(
-                "postgres_url",
-                "postgres://portfolio:portfolio@postgres/portfolio".to_owned(),
-            ))
-            .merge(Serialized::default(
-                "postgres_max_conn",
+                "database_max_conn",
                 NonZeroU32::new(20).expect("value is not zero"),
             ))
-            .merge(Serialized::default("postgres_acquire_timeout", "3s"))
-            .merge(Serialized::default("postgres_idle_timeout", "5s"))
-            .merge(Serialized::default("postgres_max_lifetime", "30m"))
+            .merge(Serialized::default("database_acquire_timeout", "3s"))
+            .merge(Serialized::default("database_idle_timeout", "5s"))
+            .merge(Serialized::default("database_max_lifetime", "30m"))
     }
 
     pub fn from_env(figment: Figment) -> Figment {
@@ -66,7 +81,7 @@ impl AppSettings {
 
     pub fn http(&self) -> HttpSettings {
         HttpSettings {
-            port: self.port,
+            port: self.port.get(),
             request_timeout: self.request_timeout.0,
         }
     }
@@ -79,11 +94,11 @@ impl AppSettings {
 
     pub fn postgres(&self) -> PostgresSettings {
         PostgresSettings {
-            url: SecretString::new(self.postgres_url.as_str().into()),
-            max_connection: self.postgres_max_conn.get(),
-            acquire_timeout: self.postgres_acquire_timeout.0,
-            idle_timeout: self.postgres_idle_timeout.0,
-            max_lifetime: self.postgres_max_lifetime.0,
+            url: SecretString::new(self.database_url.expose_secret().into()),
+            max_connection: self.database_max_conn.get(),
+            acquire_timeout: self.database_acquire_timeout.0,
+            idle_timeout: self.database_idle_timeout.0,
+            max_lifetime: self.database_max_lifetime.0,
         }
     }
 }

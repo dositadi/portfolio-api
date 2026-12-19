@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO heartbeat (id)\n            VALUES (1)\n            ON CONFLICT (id) DO UPDATE\n            SET id = EXCLUDED.id\n            RETURNING beat_at\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "beat_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "heartbeat",
+            "name": "beat_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ab7b9d3ef8c8c4004dbe953f646f14a0b20166a521a3030a67d48f2439ca3319"
+}
