@@ -1,18 +1,30 @@
+use domain::error::RepositoryError;
 use sqlx::PgPool;
 
-use crate::postgres::postgres::{PostgresSettings, connect};
+use crate::postgres::{
+    error::map_sqlx,
+    postgres::{PostgresSettings, connect},
+};
 
-pub mod postgres;
 pub mod error;
+pub mod postgres;
 pub mod system_repository;
 
-type PostgresError = Box<dyn std::error::Error + Send + Sync + 'static>;
-
 #[derive(Debug, Clone)]
-pub struct Postgres(pub PgPool);
+pub struct Postgres(PgPool);
 
 impl Postgres {
-    pub fn new(settings: PostgresSettings) -> Result<Self, PostgresError> {
-        Ok(Self(connect(settings)?))
+    #[must_use]
+    pub fn new(settings: PostgresSettings) -> Result<Self, RepositoryError> {
+        Ok(Self(connect(settings).map_err(map_sqlx)?))
+    }
+
+    #[must_use]
+    pub fn get_pool(&self) -> PgPool {
+        self.0.clone()
+    }
+
+    pub async fn close(&self) {
+        self.0.close().await
     }
 }

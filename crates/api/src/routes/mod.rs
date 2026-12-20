@@ -12,7 +12,7 @@ pub mod routes;
 use crate::{
     HttpSettings,
     errors::ApiError,
-    middleware::{apply, handle_axum_default_response},
+    middleware::{apply, handle_axum_default_response, log_request_and_response, request_id},
     routes::routes::Route,
     state::AppState,
 };
@@ -25,6 +25,8 @@ pub async fn app(state: AppState, routes: Vec<Route>, settings: HttpSettings) ->
     apply(router, &settings)
         .await
         .layer(from_fn(handle_axum_default_response))
+        .layer(from_fn(log_request_and_response))
+        .layer(from_fn(request_id))
         .with_state(state) // Always put with state last
 }
 

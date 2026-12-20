@@ -1,8 +1,4 @@
-use axum::{
-    Json,
-    http::{StatusCode},
-    response::IntoResponse,
-};
+use axum::{Json, http::StatusCode, response::IntoResponse};
 use domain::error::RepositoryError;
 use serde::{Deserialize, Serialize};
 use tracing::info;
@@ -15,6 +11,7 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 pub enum ErrorCode {
     BadRequest,
     UnprocessableEntity,
+    Unavailable,
     NotFound,
     MethodNotAllowed,
     Internal,
@@ -52,12 +49,16 @@ pub enum ApiError {
     Internal(#[from] BoxError),
     #[error("malformed fields")]
     Field(Option<Vec<FieldError>>),
+    #[error("database unavailable")]
+    Unavailable(#[source] BoxError),
 }
 
 type ErrorParts = (StatusCode, ErrorCode, String, Option<Vec<FieldError>>);
 
 impl ApiError {
     pub fn to_error_parts(&self) -> ErrorParts {
+        info!(err=?self.to_string());
+        
         match self {
             ApiError::BadRequest => (
                 StatusCode::BAD_REQUEST,
@@ -76,6 +77,15 @@ impl ApiError {
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     ErrorCode::Internal,
+                    self.to_string(),
+                    None,
+                )
+            }
+            ApiError::Unavailable(why) => {
+                info!(err=?why);
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    ErrorCode::Unavailable,
                     self.to_string(),
                     None,
                 )
@@ -125,7 +135,7 @@ impl IntoResponse for ApiError {
 impl From<RepositoryError> for ApiError {
     fn from(err: RepositoryError) -> Self {
         match err {
-            RepositoryError::Unavailable(..) => Self::Internal(err.into()),
+            RepositoryError::Unavailable(..) => Self::Unavailable(err.into()),
             RepositoryError::Unexpected(..) => Self::Internal(err.into()),
         }
     }

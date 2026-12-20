@@ -8,8 +8,12 @@ use axum::{
 };
 use tower::ServiceBuilder;
 use tower_http::timeout::TimeoutLayer;
+use tracing::info;
+use uuid::Uuid;
 
 use crate::{HttpSettings, errors::ApiError, state::AppState};
+#[derive(Debug, Clone)]
+pub struct RequestId(pub Uuid);
 
 pub async fn apply(router: Router<AppState>, settings: &HttpSettings) -> Router<AppState> {
     let services: ServiceBuilder<
@@ -28,6 +32,40 @@ pub async fn handle_axum_default_response(req: Request, next: Next) -> Response<
     if res.status() == StatusCode::REQUEST_TIMEOUT {
         return ApiError::Timeout.into_response();
     }
+
+    res
+}
+
+pub async fn request_id(mut req: Request, next: Next) -> Response<Body> {
+    let req_id = uuid::Uuid::new_v4();
+
+    req.extensions_mut().insert(RequestId(req_id));
+
+    next.run(req).await
+}
+
+pub async fn log_request_and_response(req: Request, next: Next) -> Response<Body> {
+    let req_id = req
+        .extensions()
+        .get::<RequestId>()
+        .cloned()
+        .unwrap_or(RequestId(Uuid::nil()))
+        .0
+        .to_string();
+
+    let path = req.uri().clone();
+    let version = req.version();
+
+    info!(
+        path = %path,
+        version = ?version,
+        request_id = %req_id,
+        "incoming request",
+    );
+
+    let res = next.run(req).await;
+
+    info!(path = ?path, version = ?version, request_id = ?req_id, status = ?res.status(),"outgoing response",);
 
     res
 }

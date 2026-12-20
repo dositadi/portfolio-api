@@ -24,6 +24,7 @@ pub enum AdminError {
 }
 
 impl NewAdmin {
+    #[must_use]
     pub fn new(
         first_name: &str,
         last_name: &str,

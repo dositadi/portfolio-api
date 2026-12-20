@@ -15,6 +15,7 @@ impl<R> HealthService<R>
 where
     R: SystemRepository,
 {
+    #[must_use]
     pub fn new(repo: R) -> Self {
         Self { repo }
     }

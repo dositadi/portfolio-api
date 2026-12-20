@@ -67,8 +67,9 @@ url = "2.5.9"
 riverqueue = "0.6.0"
 validator = { version = "0.20", features = ["derive"] }
 regex = "1.13.2"
-uuid = "1.29.3"
+uuid = {version = "1.29.3", features = ["v4"]}
 utoipa = { version = "6.0", features = ["axum_extras", "time"] }
+dotenvy = "0.15.7"
 
 
 [profile.dev]
