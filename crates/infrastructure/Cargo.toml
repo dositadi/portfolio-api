@@ -16,5 +16,9 @@ anyhow = { workspace = true }
 url = { workspace = true }
 riverqueue = { workspace = true }
 
+[dev-dependencies]
+tokio = { workspace = true }
+time = { workspace = true }
+
 [lints]
 workspace = true

@@ -35,5 +35,9 @@ utoipa = { workspace = true }
 dotenvy = { workspace = true }
 uuid = { workspace = true }
 
+[dev-dependencies]
+jsonschema = { workspace = true }
+tower = { workspace = true, features = ["util"] } # `ServiceExt::oneshot`: send one request without a server
+
 [lints]
 workspace = true

@@ -102,3 +102,99 @@ impl AppSettings {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Defaults only. `Env` is left out on purpose so the machine's
+    /// environment (and `.env`) can't change the result.
+    fn defaults() -> AppSettings {
+        AppSettings::extract(AppSettings::defaults()).expect("defaults are valid")
+    }
+
+    #[test]
+    fn http_defaults() {
+        let http = defaults().http();
+
+        assert_eq!(http.port, 8081);
+        assert_eq!(http.request_timeout, Duration::from_secs(10));
+    }
+
+    #[test]
+    fn log_format_defaults_to_text() {
+        let telementry = defaults().telementry().expect("valid log format");
+
+        assert_eq!(telementry.log_format, LogFormat::Text);
+    }
+
+    #[test]
+    fn postgres_defaults() {
+        let pg = defaults().postgres();
+
+        assert_eq!(pg.max_connection, 20);
+        assert_eq!(pg.acquire_timeout, Duration::from_secs(3));
+        assert_eq!(pg.idle_timeout, Duration::from_secs(5));
+        assert_eq!(pg.max_lifetime, Duration::from_mins(30));
+        assert!(pg.url.expose_secret().starts_with("postgres://"));
+    }
+
+    #[test]
+    fn database_url_is_hidden_in_debug_output() {
+        let settings = defaults();
+
+        let debug = format!("{settings:?}");
+
+        assert!(
+            !debug.contains("portfolio:portfolio@"),
+            "password leaked: {debug}"
+        );
+    }
+
+    #[test]
+    fn later_values_override_defaults() {
+        let figment = AppSettings::defaults()
+            .merge(Serialized::default("port", 9000))
+            .merge(Serialized::default("request_timeout", "250ms"));
+
+        let http = AppSettings::extract(figment)
+            .expect("valid overrides")
+            .http();
+
+        assert_eq!(http.port, 9000);
+        assert_eq!(http.request_timeout, Duration::from_millis(250));
+    }
+
+    #[test]
+    fn invalid_values_are_startup_errors() {
+        let base = AppSettings::defaults;
+        let cases = [
+            ("port 0", base().merge(Serialized::default("port", 0))),
+            (
+                "port 70000",
+                base().merge(Serialized::default("port", 70_000)),
+            ),
+            (
+                "request_timeout",
+                base().merge(Serialized::default("request_timeout", "soon")),
+            ),
+            (
+                "database_max_conn 0",
+                base().merge(Serialized::default("database_max_conn", 0)),
+            ),
+        ];
+
+        for (key, figment) in cases {
+            let result = AppSettings::extract(figment);
+            assert!(result.is_err(), "bad {key} should not load");
+        }
+    }
+
+    #[test]
+    fn unknown_log_format_is_rejected() {
+        let figment = AppSettings::defaults().merge(Serialized::default("log_format", "yaml"));
+        let settings = AppSettings::extract(figment).expect("any string loads");
+
+        assert!(settings.telementry().is_err());
+    }
+}

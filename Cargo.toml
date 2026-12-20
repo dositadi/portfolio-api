@@ -71,6 +71,9 @@ uuid = {version = "1.29.3", features = ["v4"]}
 utoipa = { version = "6.0", features = ["axum_extras", "time"] }
 dotenvy = "0.15.7"
 
+# test-only
+jsonschema = { version = "0.66", default-features = false } # checks responses against the OpenAPI schemas; no remote $ref fetching
+
 
 [profile.dev]
 debug = "line-tables-only" # Cuts debug symbol size by ~50-70% while keeping stack traces

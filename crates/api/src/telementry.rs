@@ -49,3 +49,29 @@ impl Telementry {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_known_formats() {
+        assert_eq!(LogFormat::parse("text"), Ok(LogFormat::Text));
+        assert_eq!(LogFormat::parse("json"), Ok(LogFormat::Json));
+    }
+
+    #[test]
+    fn rejects_unknown_formats() {
+        // Exact match only: no trimming, no case folding.
+        for bad in ["", "JSON", " text", "yaml"] {
+            assert_eq!(LogFormat::parse(bad), Err(()), "{bad:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn to_str_round_trips_through_parse() {
+        for format in [LogFormat::Text, LogFormat::Json] {
+            assert_eq!(LogFormat::parse(format.to_str()), Ok(format));
+        }
+    }
+}
