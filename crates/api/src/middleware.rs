@@ -15,7 +15,7 @@ use crate::{HttpSettings, errors::ApiError, state::AppState};
 #[derive(Debug, Clone)]
 pub struct RequestId(pub Uuid);
 
-pub async fn apply(router: Router<AppState>, settings: &HttpSettings) -> Router<AppState> {
+pub fn apply(router: Router<AppState>, settings: &HttpSettings) -> Router<AppState> {
     let services: ServiceBuilder<
         tower::layer::util::Stack<TimeoutLayer, tower::layer::util::Identity>,
     > = ServiceBuilder::new().layer(TimeoutLayer::with_status_code(

@@ -1,13 +1,13 @@
 use std::net::Ipv4Addr;
 
-use anyhow::Ok;
+use anyhow::Context;
 use api::{
     config::AppSettings,
     routes::{app, routes::routes},
     state::AppState,
     telementry,
 };
-use infrastructure::postgres::Postgres;
+use infrastructure::postgres::{Postgres, postgres::migrate};
 use tokio::{
     net::TcpListener,
     signal::{self, unix::SignalKind},
@@ -18,13 +18,26 @@ use tracing::info;
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
 
-    let settings = AppSettings::extract(AppSettings::from_env(AppSettings::defaults()))?;
+    let settings = AppSettings::extract(AppSettings::from_env(AppSettings::defaults()))
+        .context("invalid application config")?;
 
-    telementry::Telementry::init(settings.telementry().expect("config error"));
+    telementry::Telementry::init(
+        settings
+            .telementry()
+            .context("invalid telementry config")
+            .expect("config error"),
+    );
 
-    info!("telementry mounted");
+    let postgres = Postgres::new(settings.postgres()).context("failed to connect to pgpool")?;
+    info!("Postgres pool connected ");
 
-    let postgres = Postgres::new(settings.postgres())?;
+    let versions = migrate(&postgres.get_pool())
+        .await
+        .context("migration failed")?;
+    info!(
+        "Migrations is successful up to {:?}",
+        versions.iter().next_back().cloned()
+    );
 
     let app = app(
         AppState::init(postgres.get_pool()),
@@ -38,15 +51,28 @@ async fn main() -> anyhow::Result<()> {
         Ipv4Addr::UNSPECIFIED.to_string(),
         settings.http().port
     ))
-    .await?;
+    .await
+    .context("failed to bind path to tcp listner")?;
+
+    info!(
+        "Server started and listening at path: {}",
+        format!(
+            "{}:{}",
+            Ipv4Addr::UNSPECIFIED.to_string(),
+            settings.http().port
+        )
+    );
 
     axum::serve(listener, app.into_make_service())
-        .with_graceful_shutdown(graceful_shutdown(postgres))
-        .await?;
+        .with_graceful_shutdown(graceful_shutdown())
+        .await
+        .context("axum serve http setup failed")?;
+
+    postgres.close().await;
     Ok(())
 }
 
-async fn graceful_shutdown(postgres: Postgres) {
+async fn graceful_shutdown() {
     let ctrl_c = || async {
         signal::ctrl_c()
             .await
@@ -68,8 +94,6 @@ async fn graceful_shutdown(postgres: Postgres) {
         _ = ctrl_c() => {},
         _ = terminate => {}
     }
-
-    postgres.close().await;
 
     info!("Server shutdown gracefully")
 }

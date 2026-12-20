@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     HttpSettings,
-    telementry::{LogFormat, TelementrySettings},
+    telementry::{InvalidLogFormat, LogFormat, TelementrySettings},
 };
 
 type FigmentError = Box<figment::Error>;
@@ -86,7 +86,7 @@ impl AppSettings {
         }
     }
 
-    pub fn telementry(&self) -> Result<TelementrySettings, ()> {
+    pub fn telementry(&self) -> Result<TelementrySettings, InvalidLogFormat> {
         Ok(TelementrySettings {
             log_format: LogFormat::parse(self.log_format.as_str())?,
         })

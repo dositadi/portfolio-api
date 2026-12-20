@@ -18,19 +18,18 @@ use crate::{
 };
 
 pub async fn app(state: AppState, routes: Vec<Route>, settings: HttpSettings) -> Router {
-    let router = set_up_router(routes).await;
+    let router = set_up_router(routes);
 
     let router = protect_route(router.clone());
 
     apply(router, &settings)
-        .await
         .layer(from_fn(handle_axum_default_response))
         .layer(from_fn(log_request_and_response))
         .layer(from_fn(request_id))
         .with_state(state) // Always put with state last
 }
 
-pub async fn set_up_router(routes: Vec<Route>) -> Router<AppState> {
+pub fn set_up_router(routes: Vec<Route>) -> Router<AppState> {
     let mut router = Router::new();
 
     for route in routes {
