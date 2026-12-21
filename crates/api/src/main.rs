@@ -21,12 +21,7 @@ async fn main() -> anyhow::Result<()> {
     let settings = AppSettings::extract(AppSettings::from_env(AppSettings::defaults()))
         .context("invalid application config")?;
 
-    telementry::Telementry::init(
-        settings
-            .telementry()
-            .context("invalid telementry config")
-            .expect("config error"),
-    );
+    telementry::Telementry::init(settings.telementry().context("invalid telementry config")?);
 
     let postgres = Postgres::new(settings.postgres()).context("failed to connect to pgpool")?;
     info!("Postgres pool connected ");
@@ -43,8 +38,7 @@ async fn main() -> anyhow::Result<()> {
         AppState::init(postgres.get_pool()),
         routes(),
         settings.http(),
-    )
-    .await;
+    );
 
     let listener = TcpListener::bind(format!(
         "{}:{}",

@@ -17,7 +17,7 @@ use crate::{
     state::AppState,
 };
 
-pub async fn app(state: AppState, routes: Vec<Route>, settings: HttpSettings) -> Router {
+pub fn app(state: AppState, routes: Vec<Route>, settings: HttpSettings) -> Router {
     let router = set_up_router(routes);
 
     let router = protect_route(router.clone());

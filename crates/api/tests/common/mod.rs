@@ -36,7 +36,7 @@ pub async fn test_app_with_timeout(pool: PgPool, request_timeout: Duration) -> R
         port: 0, // unused: `oneshot` doesn't bind a port
         request_timeout,
     };
-    app(AppState::init(pool), routes(), settings).await
+    app(AppState::init(pool), routes(), settings)
 }
 
 /// A pool that can never connect: nothing listens on port 1, so every
