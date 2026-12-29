@@ -1,4 +1,4 @@
-use std::net::Ipv4Addr;
+use std::{net::Ipv4Addr, str::FromStr};
 
 use anyhow::Context;
 use api::{
@@ -7,6 +7,7 @@ use api::{
     state::AppState,
     telementry,
 };
+use axum_client_ip::ClientIpSource;
 use infrastructure::postgres::{Postgres, postgres::migrate};
 use tokio::{
     net::TcpListener,
@@ -20,6 +21,10 @@ async fn main() -> anyhow::Result<()> {
 
     let settings = AppSettings::extract(AppSettings::from_env(AppSettings::defaults()))
         .context("invalid application config")?;
+
+    // client ip source
+    let _ = ClientIpSource::from_str(&settings.http().ip_source)
+        .context("invalid ip source from env")?;
 
     telementry::Telementry::init(settings.telementry().context("invalid telementry config")?);
 

@@ -1,10 +1,13 @@
 use axum::{
-    Router,
+    Json, Router,
     http::{HeaderValue, header},
     middleware::from_fn,
+    routing::MethodRouter,
 };
 use tower::ServiceBuilder;
 use tower_http::set_header::SetResponseHeaderLayer;
+use utoipa::OpenApi;
+use utoipa_scalar::{Scalar, Servable};
 
 pub mod health;
 pub mod routes;
@@ -13,6 +16,7 @@ use crate::{
     HttpSettings,
     errors::ApiError,
     middleware::{apply, handle_axum_default_response, log_request_and_response, request_id},
+    openapi::{self, ApiDoc},
     routes::routes::Route,
     state::AppState,
 };
@@ -22,7 +26,14 @@ pub fn app(state: AppState, routes: Vec<Route>, settings: HttpSettings) -> Route
 
     let router = protect_route(router.clone());
 
+    let openapi = openapi::ApiDoc::openapi();
+
     apply(router, &settings)
+        .route(
+            "/openapi.json",
+            MethodRouter::new().get(|| async { Json(ApiDoc::openapi()) }),
+        )
+        .merge(Scalar::with_url("/docs", openapi))
         .layer(from_fn(handle_axum_default_response))
         .layer(from_fn(log_request_and_response))
         .layer(from_fn(request_id))

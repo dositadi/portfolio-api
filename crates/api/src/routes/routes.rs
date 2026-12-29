@@ -1,5 +1,6 @@
-use axum::routing::{MethodRouter, get};
-
+use axum::{
+    routing::{MethodRouter, get},
+};
 use crate::{routes::health::healthz, state::AppState};
 
 #[derive(Debug, Clone)]
