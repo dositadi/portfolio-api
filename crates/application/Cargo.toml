@@ -9,8 +9,10 @@ publish.workspace = true
 [dependencies]
 domain = { workspace = true }
 thiserror = { workspace = true }
-uuid = {workspace = true}
-time = {workspace = true}
+uuid = { workspace = true }
+time = { workspace = true }
+tower_governor = { workspace = true }
+governor = {workspace = true}
 
 [dev-dependencies]
 tokio = { workspace = true }

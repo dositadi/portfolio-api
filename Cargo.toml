@@ -62,6 +62,8 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 tower-http = {version="0.7.1",features=["set-header", "timeout"]}
 tower = "0.5.3"
+tower_governor = {version = "0.8.0", features = ["axum", "tracing"]}
+governor = "0.10.4"
 secrecy = {version = "0.10.3", features = ["serde"]}
 url = "2.5.9"
 riverqueue = "0.6.0"
@@ -69,6 +71,7 @@ validator = { version = "0.20", features = ["derive"] }
 regex = "1.13.2"
 uuid = {version = "1.29.3", features = ["v4"]}
 utoipa = { version = "6.0", features = ["axum_extras", "time"] }
+utoipa-scalar = {version = "0.4.0", features = ["axum"]}
 dotenvy = "0.15.7"
 
 # test-only
