@@ -35,6 +35,7 @@ pub async fn test_app_with_timeout(pool: PgPool, request_timeout: Duration) -> R
     let settings = HttpSettings {
         port: 0, // unused: `oneshot` doesn't bind a port
         request_timeout,
+        ip_source: "ConnectInfo".to_owned()
     };
     app(AppState::init(pool), routes(), settings)
 }

@@ -38,6 +38,7 @@ pub struct AppSettings {
     port: NonZeroU16,
     request_timeout: HumanDuration,
     log_format: String,
+    ip_source: String,
 
     database_max_conn: NonZeroU32,
     #[serde(serialize_with = "serialize_secret_string")]
@@ -69,6 +70,7 @@ impl AppSettings {
             .merge(Serialized::default("database_acquire_timeout", "3s"))
             .merge(Serialized::default("database_idle_timeout", "5s"))
             .merge(Serialized::default("database_max_lifetime", "30m"))
+            .merge(Serialized::default("ip_source", "ConnectInfo"))
     }
 
     pub fn from_env(figment: Figment) -> Figment {
@@ -83,6 +85,7 @@ impl AppSettings {
         HttpSettings {
             port: self.port.get(),
             request_timeout: self.request_timeout.0,
+            ip_source: self.ip_source.clone(),
         }
     }
 

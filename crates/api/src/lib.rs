@@ -1,15 +1,16 @@
 use std::time::Duration;
 
 pub mod config;
+pub mod custom_keys;
 pub mod errors;
 pub mod middleware;
+pub mod openapi;
 pub mod routes;
 pub mod state;
 pub mod telementry;
-pub mod openapi;
-pub mod custom_keys;
 #[derive(Debug)]
 pub struct HttpSettings {
     pub port: u16,
     pub request_timeout: Duration,
+    pub ip_source: String,
 }

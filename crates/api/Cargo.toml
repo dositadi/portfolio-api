@@ -25,6 +25,8 @@ rustls = { workspace = true }
 humantime-serde = { workspace = true }
 figment = { workspace = true }
 axum = { workspace = true }
+axum-client-ip = { workspace = true }
+client-ip = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 tower-http = { workspace = true }
@@ -39,7 +41,9 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 jsonschema = { workspace = true }
-tower = { workspace = true, features = ["util"] } # `ServiceExt::oneshot`: send one request without a server
+tower = { workspace = true, features = [
+    "util",
+] } # `ServiceExt::oneshot`: send one request without a server
 
 [lints]
 workspace = true
