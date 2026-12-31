@@ -16,12 +16,15 @@ pub enum ErrorCode {
     MethodNotAllowed,
     Internal,
     Timeout,
+    PayloadTooLarge,
+    RateLimited,
+    UnsupportedMediaType,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct FieldError {
     pub field_name: String,
-    pub message: String,
+    pub messages: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -51,6 +54,12 @@ pub enum ApiError {
     Field(Option<Vec<FieldError>>),
     #[error("database unavailable")]
     Unavailable(#[source] BoxError),
+    #[error("payload too large; max size: {}mb", .0 /  (1_024 * 1_024) as usize)]
+    PayloadTooLarge(usize),
+    #[error("unsupported media type")]
+    UnsupportedMediaType,
+    #[error("rate limit exceeded. try again in {0}")]
+    RateLimited(i64),
 }
 
 type ErrorParts = (StatusCode, ErrorCode, String, Option<Vec<FieldError>>);
@@ -114,6 +123,24 @@ impl ApiError {
                 self.to_string(),
                 None,
             ),
+            ApiError::PayloadTooLarge(_) => (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                ErrorCode::PayloadTooLarge,
+                self.to_string(),
+                None,
+            ),
+            ApiError::RateLimited(_) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                ErrorCode::RateLimited,
+                self.to_string(),
+                None,
+            ),
+            ApiError::UnsupportedMediaType => (
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                ErrorCode::UnsupportedMediaType,
+                self.to_string(),
+                None,
+            ),
         }
     }
 }
@@ -138,6 +165,35 @@ impl From<RepositoryError> for ApiError {
             RepositoryError::Unavailable(..) => Self::Unavailable(err.into()),
             RepositoryError::Unexpected(..) => Self::Internal(err.into()),
         }
+    }
+}
+
+impl From<validator::ValidationErrors> for ApiError {
+    fn from(value: validator::ValidationErrors) -> Self {
+        let mut errors = Vec::new();
+
+        for (field, field_errors) in value.field_errors().into_iter() {
+            let messages = field_errors
+                .iter()
+                .map(|err| {
+                    err.message
+                        .as_ref()
+                        .map(|m| m.to_string())
+                        .unwrap_or_else(|| format!("invalid value for {}; ({})", field, err.code))
+                })
+                .collect::<Vec<String>>();
+
+            errors.push(FieldError {
+                field_name: field.to_string(),
+                messages,
+            });
+        }
+
+        if errors.len() > 0 {
+            return ApiError::Field(Some(errors));
+        }
+
+        ApiError::Field(None)
     }
 }
 
@@ -245,9 +301,12 @@ mod tests {
 
     #[tokio::test]
     async fn field_errors_are_listed_in_the_body() {
+        let mut messages = Vec::new();
+        messages.push("not an email".to_owned());
+
         let fields = vec![FieldError {
             field_name: "email".into(),
-            message: "not an email".into(),
+            messages: messages,
         }];
 
         let (status, body) = body_of(ApiError::Field(Some(fields))).await;
@@ -258,7 +317,7 @@ mod tests {
             json!({
                 "code": "unprocessable_entity",
                 "message": "malformed fields",
-                "fields": [{"field_name": "email", "message": "not an email"}]
+                "fields": [{"field_name": "email", "messages": ["not an email"]}]
             })
         );
     }

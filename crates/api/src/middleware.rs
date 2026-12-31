@@ -1,7 +1,7 @@
 use axum::{
     Router,
     body::Body,
-    extract::Request,
+    extract::{DefaultBodyLimit, Request},
     http::StatusCode,
     middleware::Next,
     response::{IntoResponse, Response},
@@ -11,7 +11,7 @@ use tower_http::timeout::TimeoutLayer;
 use tracing::info;
 use uuid::Uuid;
 
-use crate::{HttpSettings, errors::ApiError, state::AppState};
+use crate::{HttpSettings, errors::ApiError, extract, state::AppState};
 #[derive(Debug, Clone)]
 pub struct RequestId(pub Uuid);
 
@@ -23,14 +23,18 @@ pub fn apply(router: Router<AppState>, settings: &HttpSettings) -> Router<AppSta
         settings.request_timeout,
     ));
 
-    router.layer(services)
+    router
+        .layer(DefaultBodyLimit::max(extract::MAX_BODY_SIZE))
+        .layer(services)
 }
 
 pub async fn handle_axum_default_response(req: Request, next: Next) -> Response<Body> {
     let res = next.run(req).await;
 
-    if res.status() == StatusCode::REQUEST_TIMEOUT {
+    if res.status().eq(&StatusCode::REQUEST_TIMEOUT) {
         return ApiError::Timeout.into_response();
+    } else if res.status().eq(&StatusCode::PAYLOAD_TOO_LARGE) {
+        return ApiError::PayloadTooLarge(extract::MAX_BODY_SIZE).into_response();
     }
 
     res

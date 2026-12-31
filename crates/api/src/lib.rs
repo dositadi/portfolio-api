@@ -8,6 +8,7 @@ pub mod openapi;
 pub mod routes;
 pub mod state;
 pub mod telementry;
+pub mod extract;
 #[derive(Debug)]
 pub struct HttpSettings {
     pub port: u16,
