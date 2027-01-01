@@ -1,13 +1,15 @@
+use std::any::Any;
+
 use axum::{
     Router,
     body::Body,
     extract::{DefaultBodyLimit, Request},
-    http::StatusCode,
+    http::{HeaderValue, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
 };
 use tower::ServiceBuilder;
-use tower_http::timeout::TimeoutLayer;
+use tower_http::{catch_panic::CatchPanicLayer, timeout::TimeoutLayer};
 use tracing::info;
 use uuid::Uuid;
 
@@ -25,7 +27,18 @@ pub fn apply(router: Router<AppState>, settings: &HttpSettings) -> Router<AppSta
 
     router
         .layer(DefaultBodyLimit::max(extract::MAX_BODY_SIZE))
+        .layer(CatchPanicLayer::custom(handle_panic))
         .layer(services)
+}
+
+fn handle_panic(panic: Box<dyn Any + Send + 'static>) -> Response<Body> {
+    let reason = panic
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| panic.downcast_ref::<&str>().map(ToString::to_string))
+        .unwrap_or_else(|| "unknown panic".to_owned());
+
+    ApiError::Internal(format!("handler panicked: {reason}").into()).into_response()
 }
 
 pub async fn handle_axum_default_response(req: Request, next: Next) -> Response<Body> {
@@ -45,7 +58,13 @@ pub async fn request_id(mut req: Request, next: Next) -> Response<Body> {
 
     req.extensions_mut().insert(RequestId(req_id));
 
-    next.run(req).await
+    let mut resp = next.run(req).await;
+
+    if let Ok(value) = HeaderValue::from_str(&req_id.to_string()) {
+        resp.headers_mut().insert("X-Request-Id", value);
+    }
+
+    resp
 }
 
 pub async fn log_request_and_response(req: Request, next: Next) -> Response<Body> {

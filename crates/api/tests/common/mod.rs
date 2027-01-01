@@ -7,7 +7,10 @@ use std::time::Duration;
 
 use api::{
     HttpSettings,
-    routes::{app, routes::routes},
+    routes::{
+        app,
+        routes::{Route, routes},
+    },
     state::AppState,
 };
 use axum::{
@@ -32,12 +35,18 @@ pub async fn test_app(pool: PgPool) -> Router {
 }
 
 pub async fn test_app_with_timeout(pool: PgPool, request_timeout: Duration) -> Router {
+    test_app_with_routes(pool, routes(), request_timeout)
+}
+
+/// The real middleware around routes the test makes up, for behaviour no real
+/// endpoint shows yet (a handler that panics, one that reads a body).
+pub fn test_app_with_routes(pool: PgPool, routes: Vec<Route>, request_timeout: Duration) -> Router {
     let settings = HttpSettings {
         port: 0, // unused: `oneshot` doesn't bind a port
         request_timeout,
-        ip_source: "ConnectInfo".to_owned()
+        ip_source: "ConnectInfo".to_owned(),
     };
-    app(AppState::init(pool), routes(), settings)
+    app(AppState::init(pool), routes, settings)
 }
 
 /// A pool that can never connect: nothing listens on port 1, so every
@@ -58,6 +67,11 @@ pub async fn send(app: Router, method: Method, path: &str) -> TestResponse {
         .body(Body::empty())
         .expect("valid request");
 
+    send_request(app, request).await
+}
+
+/// Like [`send`], for requests that need their own headers or body.
+pub async fn send_request(app: Router, request: Request<Body>) -> TestResponse {
     let response = app.oneshot(request).await.expect("the router never fails");
 
     let status = response.status();

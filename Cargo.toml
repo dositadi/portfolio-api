@@ -62,7 +62,7 @@ thiserror = "2.0.21"
 humantime-serde = "1.1.1"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
-tower-http = {version="0.7.1",features=["set-header", "timeout"]}
+tower-http = {version="0.7.1",features=["set-header", "timeout", "catch-panic"]}
 tower = "0.5.3"
 tower_governor = {version = "0.8.0", features = ["axum", "tracing"]}
 governor = "0.10.4"

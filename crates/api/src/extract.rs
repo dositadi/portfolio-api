@@ -74,14 +74,15 @@ where
     }
 }
 
+/// A path parameter. Anything that doesn't parse into `T` is a 404: a malformed
+/// id is simply something that doesn't exist. There's no `Validate` here, so ids
+/// like `Uuid` work; extra rules belong in `T`'s own `Deserialize`.
 #[derive(Debug, Clone)]
-pub struct AppPath<T>(pub T)
-where
-    T: DeserializeOwned + Validate;
+pub struct AppPath<T>(pub T);
 
 impl<S, T> FromRequestParts<S> for AppPath<T>
 where
-    T: DeserializeOwned + Validate + Send,
+    T: DeserializeOwned + Send,
     S: Send + Sync,
 {
     type Rejection = ApiError;
@@ -94,8 +95,6 @@ where
             .await
             .map_err(|_| ApiError::NotFound)?;
 
-        data.validate()?; // should return 404 for bad Id
-
-        Ok(AppPath(data))
+        Ok(Self(data))
     }
 }

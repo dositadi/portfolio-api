@@ -24,17 +24,19 @@ use crate::{
 pub fn app(state: AppState, routes: Vec<Route>, settings: HttpSettings) -> Router {
     let router = set_up_router(routes);
 
-    let router = protect_route(router.clone());
-
     let openapi = openapi::ApiDoc::openapi();
 
-    apply(router, &settings)
+    let router = apply(router, &settings)
         .route(
             "/openapi.json",
             MethodRouter::new().get(|| async { Json(ApiDoc::openapi()) }),
         )
         .merge(Scalar::with_url("/docs", openapi))
-        .layer(from_fn(handle_axum_default_response))
+        .layer(from_fn(handle_axum_default_response));
+
+    // Outside `handle_axum_default_response`, which builds new responses and
+    // would drop headers set before it.
+    protect_route(router)
         .layer(from_fn(log_request_and_response))
         .layer(from_fn(request_id))
         .with_state(state) // Always put with state last

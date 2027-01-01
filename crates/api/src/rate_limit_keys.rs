@@ -33,7 +33,7 @@ impl KeyExtractor for CustomKey {
     type Key = String;
 
     fn name(&self) -> &'static str {
-        todo!()
+        "custom_key"
     }
 }
 
@@ -85,6 +85,6 @@ impl KeyExtractor for Ip {
     type Key = IpAddr;
 
     fn name(&self) -> &'static str {
-        todo!()
+        "ip"
     }
 }
