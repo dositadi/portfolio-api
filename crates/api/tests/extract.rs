@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::{net::SocketAddr, time::Duration};
+
 use api::{
     HttpSettings,
     extract::{AppJson, AppPath, AppQuery},
@@ -21,6 +23,10 @@ use common::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+};
 use uuid::Uuid;
 use validator::Validate;
 
@@ -183,6 +189,34 @@ async fn body_limit_is_exact() {
     );
     // No size in the message: a route can have its own limit.
     assert_eq!(over.body["message"], "payload too large");
+}
+
+/// A body that breaks while it's being read can't be faked with `oneshot`, so
+/// this one talks to a real server: `zz` isn't a valid chunk size.
+#[tokio::test]
+async fn a_body_that_cannot_be_read_is_400_not_413() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("free port");
+    let addr = listener.local_addr().expect("bound address");
+    let service = test_routes().into_make_service_with_connect_info::<SocketAddr>();
+    let server = tokio::spawn(async move { axum::serve(listener, service).await });
+
+    let mut client = TcpStream::connect(addr).await.expect("connect");
+    client
+        .write_all(
+            b"POST /plants HTTP/1.1\r\nhost: test\r\ncontent-type: application/json\r\n\
+              transfer-encoding: chunked\r\nconnection: close\r\n\r\nzz\r\n",
+        )
+        .await
+        .expect("send request");
+    let mut response = String::new();
+    tokio::time::timeout(Duration::from_secs(5), client.read_to_string(&mut response))
+        .await
+        .expect("the server answers and closes")
+        .expect("readable response");
+    server.abort();
+
+    assert!(response.starts_with("HTTP/1.1 400 "), "{response}");
+    assert!(response.contains(r#""code":"bad_request""#), "{response}");
 }
 
 #[tokio::test]

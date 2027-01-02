@@ -2,7 +2,7 @@ use axum::{
     Json,
     body::Bytes,
     extract::{FromRequest, FromRequestParts, Path, Query, Request},
-    http::header,
+    http::{StatusCode, header},
 };
 use serde::{Serialize, de::DeserializeOwned};
 use validator::Validate;
@@ -35,7 +35,11 @@ where
 
         let bytes = Bytes::from_request(req, state)
             .await
-            .map_err(|_| ApiError::PayloadTooLarge)?;
+            .map_err(|rejection| match rejection.status() {
+                StatusCode::PAYLOAD_TOO_LARGE => ApiError::PayloadTooLarge,
+                // The body broke off or was malformed on the way in.
+                _ => ApiError::BadRequest,
+            })?;
 
         let Json(data) =
             Json::<T>::from_bytes(&bytes).map_err(|_| ApiError::UnprocessableEntity)?;
