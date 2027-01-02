@@ -6,7 +6,7 @@ use axum::{
 use domain::error::RepositoryError;
 use serde::{Deserialize, Serialize};
 use tracing::info;
-use utoipa::ToSchema;
+use utoipa::{IntoResponses, ToSchema};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -37,6 +37,25 @@ pub struct ErrorResponse {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fields: Option<Vec<FieldError>>,
+}
+
+/// The errors any endpoint can return, because the middleware around every
+/// route makes them. Only for the spec: list it in `responses(...)`, next to
+/// the endpoint's own statuses. Handlers still return [`ApiError`].
+#[derive(Debug, IntoResponses)]
+pub enum CommonErrors {
+    #[response(status = 408, description = "Request timed out.")]
+    Timeout(ErrorResponse),
+
+    #[response(
+        status = 429,
+        description = "Too many requests from this IP. Wait `Retry-After` seconds.",
+        headers(("Retry-After" = u64, description = "Seconds to wait, at least 1"))
+    )]
+    RateLimited(ErrorResponse),
+
+    #[response(status = 500, description = "Something wrong happened.")]
+    Internal(ErrorResponse),
 }
 
 #[derive(Debug, thiserror::Error, Default)]

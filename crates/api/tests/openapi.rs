@@ -87,3 +87,30 @@ fn every_operation_documents_what_middleware_can_return() {
         }
     }
 }
+
+/// Every `"$ref": "#/..."` in the document.
+fn references(value: &Value, found: &mut BTreeSet<String>) {
+    match value {
+        Value::Object(map) => {
+            if let Some(target) = map.get("$ref").and_then(Value::as_str) {
+                found.insert(target.to_owned());
+            }
+            map.values().for_each(|v| references(v, found));
+        }
+        Value::Array(items) => items.iter().for_each(|v| references(v, found)),
+        _ => {}
+    }
+}
+
+#[test]
+fn every_reference_points_at_something() {
+    let spec = spec();
+    let mut found = BTreeSet::new();
+    references(&spec, &mut found);
+
+    assert!(!found.is_empty(), "the spec should use shared schemas");
+    for target in found {
+        let pointer = target.strip_prefix('#').expect("a local reference");
+        assert!(spec.pointer(pointer).is_some(), "{target} doesn't exist");
+    }
+}
