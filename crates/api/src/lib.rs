@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use application::ratelimiter::RateLimiterSetting;
+use axum_client_ip::ClientIpSource;
 
 pub mod config;
 pub mod rate_limit_keys;
@@ -16,7 +17,7 @@ pub mod extract;
 pub struct HttpSettings {
     pub port: u16,
     pub request_timeout: Duration,
-    pub ip_source: String,
+    pub ip_source: ClientIpSource,
     /// Largest request body in bytes. A route can set its own limit.
     pub body_limit: usize,
     pub rate_limit: RateLimiterSetting,

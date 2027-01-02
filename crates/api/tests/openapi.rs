@@ -75,11 +75,11 @@ fn operation_ids_are_unique() {
 
 #[test]
 fn every_operation_documents_what_middleware_can_return() {
-    // Any route can time out (408) or fail unexpectedly (500), whatever its handler does.
+    // Any route can time out (408), be rate limited (429) or fail unexpectedly (500), whatever its handler does.
     let spec = spec();
 
     for (path, method, op) in operations(&spec) {
-        for status in ["408", "500"] {
+        for status in ["408", "429", "500"] {
             assert!(
                 op["responses"][status].is_object(),
                 "{method} {path} doesn't document {status}"

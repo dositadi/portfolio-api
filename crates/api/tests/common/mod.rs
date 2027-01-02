@@ -3,10 +3,11 @@
 
 pub mod spectest;
 
-use std::time::Duration;
+use std::{net::SocketAddr, time::Duration};
 
 use api::{
     HttpSettings,
+    middleware::client_rate_limiter,
     routes::{
         app,
         routes::{Route, routes},
@@ -17,8 +18,10 @@ use application::ratelimiter::RateLimiterSetting;
 use axum::{
     Router,
     body::{Body, to_bytes},
+    extract::ConnectInfo,
     http::{HeaderMap, Method, Request, StatusCode},
 };
+use axum_client_ip::ClientIpSource;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt; // `.oneshot()`: send one request to the router without a server
 
@@ -48,7 +51,7 @@ pub fn test_settings() -> HttpSettings {
     HttpSettings {
         port: 0, // unused: `oneshot` doesn't bind a port
         request_timeout: Duration::from_secs(10),
-        ip_source: "ConnectInfo".to_owned(),
+        ip_source: ClientIpSource::ConnectInfo,
         body_limit: 1 << 20,
         rate_limit: RateLimiterSetting {
             burst_size: 10,
@@ -60,7 +63,8 @@ pub fn test_settings() -> HttpSettings {
 /// The real middleware around routes the test makes up, for behaviour no real
 /// endpoint shows yet (a handler that panics, one that reads a body).
 pub fn test_app_with_routes(pool: PgPool, routes: Vec<Route>, settings: HttpSettings) -> Router {
-    app(AppState::init(pool), routes, settings)
+    let limiter = client_rate_limiter(&settings).expect("valid limits");
+    app(AppState::init(pool), routes, settings, limiter)
 }
 
 /// A pool that can never connect: nothing listens on port 1, so every
@@ -84,8 +88,13 @@ pub async fn send(app: Router, method: Method, path: &str) -> TestResponse {
     send_request(app, request).await
 }
 
-/// Like [`send`], for requests that need their own headers or body.
-pub async fn send_request(app: Router, request: Request<Body>) -> TestResponse {
+/// Like [`send`], for requests that need their own headers or body. The client is
+/// 127.0.0.1 unless the request says otherwise (a real server fills this in).
+pub async fn send_request(app: Router, mut request: Request<Body>) -> TestResponse {
+    request
+        .extensions_mut()
+        .get_or_insert_with(|| ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000))));
+
     let response = app.oneshot(request).await.expect("the router never fails");
 
     let status = response.status();

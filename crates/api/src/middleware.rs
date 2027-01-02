@@ -1,23 +1,54 @@
-use std::any::Any;
+use std::{any::Any, sync::Arc, time::Duration};
 
+use application::ratelimiter::RateLimiter;
 use axum::{
     Router,
     body::Body,
     extract::{DefaultBodyLimit, Request},
-    http::{HeaderValue, StatusCode},
+    http::{HeaderValue, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use governor::middleware::StateInformationMiddleware;
+use infrastructure::ratelimiter::RateLimit;
 use tower::ServiceBuilder;
 use tower_http::{catch_panic::CatchPanicLayer, timeout::TimeoutLayer};
+use tower_governor::{GovernorError, GovernorLayer, governor::GovernorConfig};
 use tracing::info;
 use uuid::Uuid;
 
-use crate::{HttpSettings, errors::ApiError, state::AppState};
+use crate::{HttpSettings, errors::ApiError, rate_limit_keys::Ip, state::AppState};
+
 #[derive(Debug, Clone)]
 pub struct RequestId(pub Uuid);
 
-pub fn apply(router: Router<AppState>, settings: &HttpSettings) -> Router<AppState> {
+/// The limiter for the whole API: one allowance per client IP.
+pub type ClientRateLimiter = GovernorConfig<Ip, StateInformationMiddleware>;
+
+/// Build the limiter. Separate from [`apply`] so bad limits stop startup, and
+/// so `main` can share it with [`forget_idle_clients`].
+pub fn client_rate_limiter(settings: &HttpSettings) -> anyhow::Result<Arc<ClientRateLimiter>> {
+    let limit = RateLimit::new(settings.rate_limit, Ip::new(settings.ip_source.clone()))?;
+
+    Ok(Arc::new(limit.rate_limit_builder()?))
+}
+
+/// The limiter keeps an entry for every IP it has seen. Drop the ones whose
+/// allowance is full again, or memory grows with every new client. Never returns.
+pub async fn forget_idle_clients(limiter: Arc<ClientRateLimiter>, every: Duration) {
+    let mut ticks = tokio::time::interval(every);
+
+    loop {
+        ticks.tick().await;
+        limiter.limiter().retain_recent();
+    }
+}
+
+pub fn apply(
+    router: Router<AppState>,
+    settings: &HttpSettings,
+    limiter: Arc<ClientRateLimiter>,
+) -> Router<AppState> {
     let services: ServiceBuilder<
         tower::layer::util::Stack<TimeoutLayer, tower::layer::util::Identity>,
     > = ServiceBuilder::new().layer(TimeoutLayer::with_status_code(
@@ -29,6 +60,29 @@ pub fn apply(router: Router<AppState>, settings: &HttpSettings) -> Router<AppSta
         .layer(DefaultBodyLimit::max(settings.body_limit))
         .layer(CatchPanicLayer::custom(handle_panic))
         .layer(services)
+        // Last, so it runs first: a blocked request does no other work.
+        .layer(GovernorLayer::new(limiter).error_handler(handle_rate_limit_error))
+}
+
+fn handle_rate_limit_error(err: GovernorError) -> Response<Body> {
+    match err {
+        GovernorError::TooManyRequests { wait_time, headers } => {
+            // `wait_time` is rounded down, so waiting that long can be too short.
+            let mut response = ApiError::RateLimited(wait_time + 1).into_response();
+
+            // Keep `x-ratelimit-limit` and `-remaining`; these two hold the short time.
+            if let Some(mut headers) = headers {
+                headers.remove(header::RETRY_AFTER);
+                headers.remove("x-ratelimit-after");
+                response.headers_mut().extend(headers);
+            }
+
+            response
+        }
+        // Our mistake, not the client's: `CLIENT_IP_SOURCE` doesn't match the setup.
+        err => ApiError::Internal(format!("rate limiter: {err} Check CLIENT_IP_SOURCE").into())
+            .into_response(),
+    }
 }
 
 fn handle_panic(panic: Box<dyn Any + Send + 'static>) -> Response<Body> {

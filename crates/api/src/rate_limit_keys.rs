@@ -73,11 +73,14 @@ impl KeyExtractor for Ip {
             ClientIpSource::XRealIp => {
                 client_ip::x_real_ip(headers).map_err(|_| GovernorError::UnableToExtractKey)?
             }
-            _ => req
+            ClientIpSource::ConnectInfo => req
                 .extensions()
                 .get::<ConnectInfo<SocketAddr>>()
                 .map(|ConnectInfo(info)| info.ip())
                 .ok_or(GovernorError::UnableToExtractKey)?,
+            // A source this crate doesn't know yet. Failing is safer than using the
+            // peer address, which behind a proxy is the same for every client.
+            _ => return Err(GovernorError::UnableToExtractKey),
         };
 
         Ok(ip)

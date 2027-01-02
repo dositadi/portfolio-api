@@ -4,6 +4,7 @@ use std::{
 };
 
 use application::ratelimiter::RateLimiterSetting;
+use axum_client_ip::ClientIpSource;
 use figment::{
     Figment,
     providers::{Env, Serialized},
@@ -39,7 +40,7 @@ pub struct AppSettings {
     port: NonZeroU16,
     request_timeout: HumanDuration,
     log_format: String,
-    client_ip_source: String,
+    client_ip_source: ClientIpSource,
 
     body_limit_bytes: NonZeroUsize,
     /// Requests one client can send at once before it's limited.
@@ -138,6 +139,7 @@ mod tests {
 
         assert_eq!(http.port, 8081);
         assert_eq!(http.request_timeout, Duration::from_secs(10));
+        assert_eq!(http.ip_source, ClientIpSource::ConnectInfo);
         assert_eq!(http.body_limit, 1_048_576);
         assert_eq!(http.rate_limit.burst_size, 10);
         assert_eq!(http.rate_limit.per_second, 1);
@@ -224,6 +226,10 @@ mod tests {
             (
                 "database_max_conn 0",
                 base().merge(Serialized::default("database_max_conn", 0)),
+            ),
+            (
+                "client_ip_source",
+                base().merge(Serialized::default("client_ip_source", "Peer")),
             ),
         ];
 

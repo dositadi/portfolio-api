@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use axum::{
     Json, Router,
     http::{HeaderValue, header},
@@ -15,18 +17,26 @@ pub mod routes;
 use crate::{
     HttpSettings,
     errors::ApiError,
-    middleware::{apply, handle_axum_default_response, log_request_and_response, request_id},
+    middleware::{
+        ClientRateLimiter, apply, handle_axum_default_response, log_request_and_response,
+        request_id,
+    },
     openapi::{self, ApiDoc},
     routes::routes::Route,
     state::AppState,
 };
 
-pub fn app(state: AppState, routes: Vec<Route>, settings: HttpSettings) -> Router {
+pub fn app(
+    state: AppState,
+    routes: Vec<Route>,
+    settings: HttpSettings,
+    limiter: Arc<ClientRateLimiter>,
+) -> Router {
     let router = set_up_router(routes);
 
     let openapi = openapi::ApiDoc::openapi();
 
-    let router = apply(router, &settings)
+    let router = apply(router, &settings, limiter)
         .route(
             "/openapi.json",
             MethodRouter::new().get(|| async { Json(ApiDoc::openapi()) }),

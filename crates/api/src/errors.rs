@@ -1,4 +1,8 @@
-use axum::{Json, http::StatusCode, response::IntoResponse};
+use axum::{
+    Json,
+    http::{StatusCode, header},
+    response::IntoResponse,
+};
 use domain::error::RepositoryError;
 use serde::{Deserialize, Serialize};
 use tracing::info;
@@ -58,8 +62,8 @@ pub enum ApiError {
     PayloadTooLarge,
     #[error("unsupported media type")]
     UnsupportedMediaType,
-    #[error("rate limit exceeded. try again in {0}")]
-    RateLimited(i64),
+    #[error("rate limit exceeded. try again in {0}s")]
+    RateLimited(u64),
 }
 
 type ErrorParts = (StatusCode, ErrorCode, String, Option<Vec<FieldError>>);
@@ -148,6 +152,10 @@ impl ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> axum::response::Response {
         let parts = self.to_error_parts();
+        let retry_after = match &self {
+            ApiError::RateLimited(seconds) => Some([(header::RETRY_AFTER, seconds.to_string())]),
+            _ => None,
+        };
 
         let body = ErrorResponse {
             code: parts.1,
@@ -155,7 +163,7 @@ impl IntoResponse for ApiError {
             fields: parts.3,
         };
 
-        (parts.0, Json(body)).into_response()
+        (parts.0, retry_after, Json(body)).into_response()
     }
 }
 

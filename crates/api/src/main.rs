@@ -1,16 +1,16 @@
 use std::{
     net::{Ipv4Addr, SocketAddr},
-    str::FromStr,
+    time::Duration,
 };
 
 use anyhow::Context;
 use api::{
     config::AppSettings,
+    middleware::{client_rate_limiter, forget_idle_clients},
     routes::{app, routes::routes},
     state::AppState,
     telementry,
 };
-use axum_client_ip::ClientIpSource;
 use infrastructure::postgres::{Postgres, postgres::migrate};
 use tokio::{
     net::TcpListener,
@@ -25,10 +25,6 @@ async fn main() -> anyhow::Result<()> {
     let settings = AppSettings::extract(AppSettings::from_env(AppSettings::defaults()))
         .context("invalid application config")?;
 
-    // client ip source
-    let _ = ClientIpSource::from_str(&settings.http().ip_source)
-        .context("invalid ip source from env")?;
-
     telementry::Telementry::init(settings.telementry().context("invalid telementry config")?);
 
     let postgres = Postgres::new(settings.postgres()).context("failed to connect to pgpool")?;
@@ -42,10 +38,18 @@ async fn main() -> anyhow::Result<()> {
         versions.iter().next_back().cloned()
     );
 
+    let limiter = client_rate_limiter(&settings.http()).context("invalid rate limit")?;
+    
+    tokio::spawn(forget_idle_clients(
+        limiter.clone(),
+        Duration::from_secs(60),
+    ));
+
     let app = app(
         AppState::init(postgres.get_pool()),
         routes(),
         settings.http(),
+        limiter,
     );
 
     let listener = TcpListener::bind(format!(
