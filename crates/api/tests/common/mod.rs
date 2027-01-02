@@ -13,6 +13,7 @@ use api::{
     },
     state::AppState,
 };
+use application::ratelimiter::RateLimiterSetting;
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -35,17 +36,30 @@ pub async fn test_app(pool: PgPool) -> Router {
 }
 
 pub async fn test_app_with_timeout(pool: PgPool, request_timeout: Duration) -> Router {
-    test_app_with_routes(pool, routes(), request_timeout)
+    let settings = HttpSettings {
+        request_timeout,
+        ..test_settings()
+    };
+    test_app_with_routes(pool, routes(), settings)
+}
+
+/// Settings for tests. Change one with `HttpSettings { body_limit: 10, ..test_settings() }`.
+pub fn test_settings() -> HttpSettings {
+    HttpSettings {
+        port: 0, // unused: `oneshot` doesn't bind a port
+        request_timeout: Duration::from_secs(10),
+        ip_source: "ConnectInfo".to_owned(),
+        body_limit: 1 << 20,
+        rate_limit: RateLimiterSetting {
+            burst_size: 10,
+            per_second: 1,
+        },
+    }
 }
 
 /// The real middleware around routes the test makes up, for behaviour no real
 /// endpoint shows yet (a handler that panics, one that reads a body).
-pub fn test_app_with_routes(pool: PgPool, routes: Vec<Route>, request_timeout: Duration) -> Router {
-    let settings = HttpSettings {
-        port: 0, // unused: `oneshot` doesn't bind a port
-        request_timeout,
-        ip_source: "ConnectInfo".to_owned(),
-    };
+pub fn test_app_with_routes(pool: PgPool, routes: Vec<Route>, settings: HttpSettings) -> Router {
     app(AppState::init(pool), routes, settings)
 }
 

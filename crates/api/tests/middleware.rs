@@ -4,7 +4,7 @@ mod common;
 
 use std::{collections::HashSet, time::Duration};
 
-use api::{middleware::RequestId, routes::routes::Route};
+use api::{HttpSettings, middleware::RequestId, routes::routes::Route};
 use axum::{
     Extension, Json, Router,
     body::Body,
@@ -12,7 +12,8 @@ use axum::{
     routing::get,
 };
 use common::{
-    TestResponse, send_request, spectest::check_component, test_app_with_routes, unreachable_pool,
+    TestResponse, send_request, spectest::check_component, test_app_with_routes, test_settings,
+    unreachable_pool,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -45,7 +46,11 @@ fn test_routes() -> Router {
             ),
         },
     ];
-    test_app_with_routes(unreachable_pool(), routes, Duration::from_millis(100))
+    let settings = HttpSettings {
+        request_timeout: Duration::from_millis(100),
+        ..test_settings()
+    };
+    test_app_with_routes(unreachable_pool(), routes, settings)
 }
 
 async fn get_path(path: &str) -> TestResponse {

@@ -54,8 +54,8 @@ pub enum ApiError {
     Field(Option<Vec<FieldError>>),
     #[error("database unavailable")]
     Unavailable(#[source] BoxError),
-    #[error("payload too large; max size: {}mb", .0 /  (1_024 * 1_024) as usize)]
-    PayloadTooLarge(usize),
+    #[error("payload too large")]
+    PayloadTooLarge,
     #[error("unsupported media type")]
     UnsupportedMediaType,
     #[error("rate limit exceeded. try again in {0}")]
@@ -123,7 +123,7 @@ impl ApiError {
                 self.to_string(),
                 None,
             ),
-            ApiError::PayloadTooLarge(_) => (
+            ApiError::PayloadTooLarge => (
                 StatusCode::PAYLOAD_TOO_LARGE,
                 ErrorCode::PayloadTooLarge,
                 self.to_string(),

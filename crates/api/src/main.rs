@@ -1,4 +1,7 @@
-use std::{net::Ipv4Addr, str::FromStr};
+use std::{
+    net::{Ipv4Addr, SocketAddr},
+    str::FromStr,
+};
 
 use anyhow::Context;
 use api::{
@@ -62,10 +65,14 @@ async fn main() -> anyhow::Result<()> {
         )
     );
 
-    axum::serve(listener, app.into_make_service())
-        .with_graceful_shutdown(graceful_shutdown())
-        .await
-        .context("axum serve http setup failed")?;
+    // `ConnectInfo` gives each request the client's address; the rate limiter needs it.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(graceful_shutdown())
+    .await
+    .context("axum serve http setup failed")?;
 
     postgres.close().await;
     Ok(())

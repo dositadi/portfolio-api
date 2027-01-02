@@ -3,10 +3,9 @@
 
 mod common;
 
-use std::time::Duration;
-
 use api::{
-    extract::{AppJson, AppPath, AppQuery, MAX_BODY_SIZE},
+    HttpSettings,
+    extract::{AppJson, AppPath, AppQuery},
     routes::routes::Route,
 };
 use axum::{
@@ -17,12 +16,17 @@ use axum::{
     routing::{get, post},
 };
 use common::{
-    TestResponse, send_request, spectest::check_component, test_app_with_routes, unreachable_pool,
+    TestResponse, send_request, spectest::check_component, test_app_with_routes, test_settings,
+    unreachable_pool,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 use validator::Validate;
+
+/// Far below both the real default and axum's own 2 MB, so these tests only pass
+/// if the app uses the setting.
+const BODY_LIMIT: usize = 1_024;
 
 #[derive(Deserialize, Validate)]
 struct Plant {
@@ -50,7 +54,7 @@ fn test_routes() -> Router {
         Route {
             path: "/plants/import",
             name: "a route with its own, larger limit",
-            method: post(create).layer(DefaultBodyLimit::max(2 * MAX_BODY_SIZE)),
+            method: post(create).layer(DefaultBodyLimit::max(2 * BODY_LIMIT)),
         },
         Route {
             path: "/plants/list",
@@ -63,7 +67,11 @@ fn test_routes() -> Router {
             method: get(|AppPath(id): AppPath<Uuid>| async move { Json(json!(id)) }),
         },
     ];
-    test_app_with_routes(unreachable_pool(), routes, Duration::from_secs(10))
+    let settings = HttpSettings {
+        body_limit: BODY_LIMIT,
+        ..test_settings()
+    };
+    test_app_with_routes(unreachable_pool(), routes, settings)
 }
 
 async fn post_as(path: &str, content_type: Option<&str>, body: impl Into<Body>) -> TestResponse {
@@ -163,8 +171,8 @@ async fn invalid_fields_are_named_in_the_422() {
 async fn body_limit_is_exact() {
     let json = Some("application/json");
 
-    let at_limit = post_as("/plants", json, plant_of_size(MAX_BODY_SIZE)).await;
-    let over = post_as("/plants", json, plant_of_size(MAX_BODY_SIZE + 1)).await;
+    let at_limit = post_as("/plants", json, plant_of_size(BODY_LIMIT)).await;
+    let over = post_as("/plants", json, plant_of_size(BODY_LIMIT + 1)).await;
 
     assert_eq!(at_limit.status, StatusCode::OK, "{}", at_limit.body);
     assert_error(
@@ -173,11 +181,13 @@ async fn body_limit_is_exact() {
         "payload_too_large",
         "one byte over",
     );
+    // No size in the message: a route can have its own limit.
+    assert_eq!(over.body["message"], "payload too large");
 }
 
 #[tokio::test]
 async fn a_route_can_raise_its_own_body_limit() {
-    let body = plant_of_size(MAX_BODY_SIZE + 1);
+    let body = plant_of_size(BODY_LIMIT + 1);
 
     let res = post_as("/plants/import", Some("application/json"), body).await;
 

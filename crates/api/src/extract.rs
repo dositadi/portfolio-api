@@ -9,8 +9,6 @@ use validator::Validate;
 
 use crate::errors::ApiError;
 
-pub const MAX_BODY_SIZE: usize = 3 << 20;
-
 #[derive(Debug, Clone, Serialize)]
 pub struct AppJson<T>(pub T)
 where
@@ -37,7 +35,7 @@ where
 
         let bytes = Bytes::from_request(req, state)
             .await
-            .map_err(|_| ApiError::PayloadTooLarge(MAX_BODY_SIZE))?;
+            .map_err(|_| ApiError::PayloadTooLarge)?;
 
         let Json(data) =
             Json::<T>::from_bytes(&bytes).map_err(|_| ApiError::UnprocessableEntity)?;

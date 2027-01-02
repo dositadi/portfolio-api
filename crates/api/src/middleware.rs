@@ -13,7 +13,7 @@ use tower_http::{catch_panic::CatchPanicLayer, timeout::TimeoutLayer};
 use tracing::info;
 use uuid::Uuid;
 
-use crate::{HttpSettings, errors::ApiError, extract, state::AppState};
+use crate::{HttpSettings, errors::ApiError, state::AppState};
 #[derive(Debug, Clone)]
 pub struct RequestId(pub Uuid);
 
@@ -26,7 +26,7 @@ pub fn apply(router: Router<AppState>, settings: &HttpSettings) -> Router<AppSta
     ));
 
     router
-        .layer(DefaultBodyLimit::max(extract::MAX_BODY_SIZE))
+        .layer(DefaultBodyLimit::max(settings.body_limit))
         .layer(CatchPanicLayer::custom(handle_panic))
         .layer(services)
 }
@@ -47,7 +47,7 @@ pub async fn handle_axum_default_response(req: Request, next: Next) -> Response<
     if res.status().eq(&StatusCode::REQUEST_TIMEOUT) {
         return ApiError::Timeout.into_response();
     } else if res.status().eq(&StatusCode::PAYLOAD_TOO_LARGE) {
-        return ApiError::PayloadTooLarge(extract::MAX_BODY_SIZE).into_response();
+        return ApiError::PayloadTooLarge.into_response();
     }
 
     res

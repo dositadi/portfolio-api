@@ -1,8 +1,9 @@
 use std::{
-    num::{NonZeroU16, NonZeroU32},
+    num::{NonZeroU16, NonZeroU32, NonZeroU64, NonZeroUsize},
     time::Duration,
 };
 
+use application::ratelimiter::RateLimiterSetting;
 use figment::{
     Figment,
     providers::{Env, Serialized},
@@ -40,6 +41,12 @@ pub struct AppSettings {
     log_format: String,
     client_ip_source: String,
 
+    body_limit_bytes: NonZeroUsize,
+    /// Requests one client can send at once before it's limited.
+    rate_limit_burst: NonZeroU32,
+    /// Seconds until a limited client gets one more request.
+    rate_limit_refill_secs: NonZeroU64,
+
     database_max_conn: NonZeroU32,
     #[serde(serialize_with = "serialize_secret_string")]
     database_url: SecretString,
@@ -71,6 +78,9 @@ impl AppSettings {
             .merge(Serialized::default("database_idle_timeout", "5s"))
             .merge(Serialized::default("database_max_lifetime", "30m"))
             .merge(Serialized::default("client_ip_source", "ConnectInfo"))
+            .merge(Serialized::default("body_limit_bytes", 1 << 20)) // 1 MiB
+            .merge(Serialized::default("rate_limit_burst", 10))
+            .merge(Serialized::default("rate_limit_refill_secs", 1))
     }
 
     pub fn from_env(figment: Figment) -> Figment {
@@ -86,6 +96,12 @@ impl AppSettings {
             port: self.port.get(),
             request_timeout: self.request_timeout.0,
             ip_source: self.client_ip_source.clone(),
+            body_limit: self.body_limit_bytes.get(),
+            rate_limit: RateLimiterSetting {
+                burst_size: self.rate_limit_burst.get(),
+                // Despite its name, this is seconds per request, not requests per second.
+                per_second: self.rate_limit_refill_secs.get(),
+            },
         }
     }
 
@@ -122,6 +138,9 @@ mod tests {
 
         assert_eq!(http.port, 8081);
         assert_eq!(http.request_timeout, Duration::from_secs(10));
+        assert_eq!(http.body_limit, 1_048_576);
+        assert_eq!(http.rate_limit.burst_size, 10);
+        assert_eq!(http.rate_limit.per_second, 1);
     }
 
     #[test]
@@ -158,7 +177,10 @@ mod tests {
     fn later_values_override_defaults() {
         let figment = AppSettings::defaults()
             .merge(Serialized::default("port", 9000))
-            .merge(Serialized::default("request_timeout", "250ms"));
+            .merge(Serialized::default("request_timeout", "250ms"))
+            .merge(Serialized::default("body_limit_bytes", 2_048))
+            .merge(Serialized::default("rate_limit_burst", 50))
+            .merge(Serialized::default("rate_limit_refill_secs", 5));
 
         let http = AppSettings::extract(figment)
             .expect("valid overrides")
@@ -166,6 +188,24 @@ mod tests {
 
         assert_eq!(http.port, 9000);
         assert_eq!(http.request_timeout, Duration::from_millis(250));
+        assert_eq!(http.body_limit, 2_048);
+        assert_eq!(http.rate_limit.burst_size, 50);
+        assert_eq!(http.rate_limit.per_second, 5);
+    }
+
+    #[test]
+    fn zero_limits_are_startup_errors_that_name_the_setting() {
+        for key in [
+            "body_limit_bytes",
+            "rate_limit_burst",
+            "rate_limit_refill_secs",
+        ] {
+            let figment = AppSettings::defaults().merge(Serialized::default(key, 0));
+
+            let err = AppSettings::extract(figment).expect_err(key).to_string();
+
+            assert!(err.contains(key), "{key} isn't named in: {err}");
+        }
     }
 
     #[test]
